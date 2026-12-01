@@ -51,7 +51,8 @@ for id in "${ids[@]}"; do
   mapfile -t aur < <(field "$id" '.aur[]?')
   if (( ${#aur[@]} )); then
     echo "=== $(field "$id" .name)"
-    yay -S --needed --noconfirm --answerclean None --answerdiff None --answerupgrade None "${aur[@]}"
+    yay -S --needed --noconfirm --answerclean None --answerdiff None \
+      --answeredit None --answerupgrade None "${aur[@]}"
   fi
   mapfile -t wanted < <(field "$id" '(.repo[]?), (.aur[]?)')
   ok=true

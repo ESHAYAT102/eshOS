@@ -44,7 +44,8 @@ sudo pacman -Syu --noconfirm || exit
 
 if command -v yay >/dev/null; then
   step "AUR packages"
-  yay -Sua --noconfirm --answerclean None --answerdiff None --answerupgrade None || exit
+  yay -Sua --noconfirm --answerclean None --answerdiff None \
+    --answeredit None --answerupgrade None || exit
   # Drop the downloads and built packages, over a gigabyte for some apps, and
   # keep the recipes. (yay's --cleanafter leaves most of it.)
   for recipe in "${XDG_CACHE_HOME:-$HOME/.cache}"/yay/*/; do

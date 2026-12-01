@@ -30,7 +30,11 @@ if [[ -n $pkg_names ]]; then
   # Add aur/ prefix to each package name and convert to space-separated for yay
   source eshos-sudo-keepalive
 
-  echo "$pkg_names" | sed 's/^/aur\//' | tr '\n' ' ' | xargs yay -S --noconfirm
+  # Answer yay's build menus up front, so the island keeps showing progress
+  # instead of opening its raw terminal for the questions.
+  echo "$pkg_names" | sed 's/^/aur\//' | tr '\n' ' ' |
+    xargs yay -S --noconfirm --answerclean None --answerdiff None \
+      --answeredit None --answerupgrade None
   code=$?
   eshos-show-done $code
 fi

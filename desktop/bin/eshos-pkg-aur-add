@@ -4,7 +4,10 @@
 # eshos:args=<packages...>
 
 if eshos-pkg-missing "$@"; then
-  yay -S --noconfirm --needed -- "$@" || exit 1
+  # The island shows these builds as one progress line; yay's clean, diff, edit
+  # and upgrade menus would otherwise pop its raw terminal open to be answered.
+  yay -S --noconfirm --needed --answerclean None --answerdiff None \
+    --answeredit None --answerupgrade None -- "$@" || exit 1
 
   for pkg in "$@"; do
     # Secondary check to handle states where pacman doesn't actually register an error
