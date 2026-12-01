@@ -407,6 +407,11 @@ Item {
     onFailed: function(row) { root.showBanner(row, 15000) }
   }
   OsdBridge { id: osdBridge; host: root }
+  UsbMonitor {
+    onDeviceStatusChanged: function(message) {
+      root.showOsd(JSON.stringify({ icon: "󰕓", message: message, duration: 2400 }))
+    }
+  }
   // The banner waits until nothing else is on the island.
   property bool updateAnnouncePending: false
   function announceUpdate() {
