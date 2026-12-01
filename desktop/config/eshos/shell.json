@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "bar": {
+    "id": "guilhermerisu.island",
+    "position": "top",
+    "transparent": false,
+    "layout": {
+      "left": [],
+      "centerBegin": [],
+      "center": [
+        {
+          "id": "eshos.weather"
+        }
+      ],
+      "centerEnd": [],
+      "right": []
+    }
+  },
+  "cloneSourceRestores": [
+    "esh.polkit"
+  ],
+  "disabledPlugins": [
+    "eshos.lock",
+    "eshos.menu",
+    "eshos.notifications",
+    "eshos.osd",
+    "eshos.polkit"
+  ],
+  "idle": {
+    "lock": 300,
+    "screensaver": 0
+  },
+  "lock": {
+    "blank": false
+  },
+  "plugins": [
+    {
+      "id": "esh.confetti"
+    },
+    {
+      "id": "esh.media-idle"
+    },
+    {
+      "id": "io.github.smoothpixels.lock-designs"
+    },
+    {
+      "id": "esh.polkit"
+    },
+    {
+      "id": "guilhermerisu.notifications"
+    }
+  ]
+}

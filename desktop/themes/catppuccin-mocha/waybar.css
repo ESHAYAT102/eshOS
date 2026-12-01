@@ -1,0 +1,71 @@
+@define-color background rgba(0, 0, 0, 0);
+@define-color waybarBg rgba(203, 166, 247, 0.1);
+@define-color foreground      #e9e3ef;
+@define-color surface         #0f0d12;
+@define-color inactive        #0f0d12;
+
+@define-color accent_orange   #e9c0f3;
+@define-color accent_green    #c8e3ff;
+@define-color accent_blue     #bdb4ff;
+@define-color accent_critical #cfa1f6;
+
+/*
+.modules-left {
+  background-color: #031c00;
+  border: 2px solid #bdb4ff;
+  color: #bdb4ff;
+}
+
+.modules-center {
+  background-color: #031c00;
+  border: 2px solid #ccc0ec;
+  color: #ccc0ec;
+}
+
+.modules-right {
+  background-color: #031c00;
+  border: 2px solid #e9c0f3;
+  color: #e9c0f3;
+}
+
+#workspaces * {
+  color: #ccc0ec;
+} */
+
+#waybar {
+  background-color: @waybarBg;
+}
+
+#battery.charging,
+#battery.plugged {
+  color: @accent_green;
+}
+
+#battery.warning:not(.charging) {
+  color: @accent_orange;
+}
+
+#battery.critical:not(.charging) {
+  color: @accent_critical;
+}
+
+#pulseaudio.muted {
+  color: @accent_critical;
+}
+
+#network.disconnected {
+  color: @accent_critical;
+}
+
+tooltip {
+  border-radius: 10px;
+  border: 1px solid @inactive;
+}
+
+tooltip label {
+  color: @foreground;
+}
+
+#custom-screenrecording-indicator.active {
+  color: #ccc0ec;
+}

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=Cursor CLI
+Comment=Start Cursor CLI in a terminal
+Exec=eshos-agent --agent cursor-agent --app-id=org.eshos.cursor-agent
+Icon=eshos-agent-cursor-agent
+StartupWMClass=org.eshos.cursor-agent
+Terminal=false
+Type=Application
+Categories=Development;
+X-eshOS-Dock-Click=new

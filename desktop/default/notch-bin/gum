@@ -1,0 +1,77 @@
+#!/usr/bin/python3
+"""gum's questions for commands running on the island: the island asks them.
+
+Anything that only prints (style, format, ...) is real gum.
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+sys.dont_write_bytecode = True
+import notch_ui  # noqa: E402
+
+REAL = "/usr/bin/gum"
+VALUED = {"header", "prompt", "placeholder", "value", "affirmative", "negative", "selected",
+          "limit", "char-limit", "title", "spinner", "width", "height", "cursor"}
+
+
+def real(data=None):
+    if data is None:
+        os.execv(REAL, [REAL, *sys.argv[1:]])
+    import subprocess
+    sys.exit(subprocess.run([REAL, *sys.argv[1:]], input=data, text=True).returncode)
+
+
+def answer(request, data=None):
+    reply = notch_ui.ask(request)
+    if reply is None:
+        real(data)
+    if reply["status"] != "ok":
+        sys.exit(130)
+    return reply["values"]
+
+
+kind = sys.argv[1] if len(sys.argv) > 1 else ""
+if kind not in ("choose", "confirm", "input") or not notch_ui.FOLDER:
+    real()
+options, words = notch_ui.flags(sys.argv[2:], VALUED)
+
+if kind == "confirm":
+    values = answer({
+        "type": "confirm",
+        "prompt": words[0] if words else "Are you sure?",
+        "affirmative": options.get("affirmative", "Yes"),
+        "negative": options.get("negative", "No"),
+        "default": str(options.get("default", True)).lower() not in ("false", "0", "no"),
+    })
+    sys.exit(0 if values == ["yes"] else 1)
+
+if kind == "input":
+    values = answer({
+        "type": "input",
+        "header": options.get("header", ""),
+        "prompt": options.get("prompt", ""),
+        "placeholder": options.get("placeholder", ""),
+        "value": options.get("value", ""),
+        "password": bool(options.get("password")),
+        "limit": int(options.get("char-limit", 0) or 0),
+    })
+    print(values[0] if values else "")
+    sys.exit(0)
+
+data = None
+if not words and not sys.stdin.isatty():
+    data = sys.stdin.read()
+    words = data.splitlines()
+if not words:
+    sys.exit(1)
+limit = int(options.get("limit", 1) or 1)
+values = answer({
+    "type": "choose",
+    "header": options.get("header", "Choose"),
+    "options": words,
+    "selected": [s for s in str(options.get("selected", "")).split(",") if s],
+    "multi": bool(options.get("no-limit")) or limit > 1,
+}, data)
+if values:
+    print("\n".join(values))

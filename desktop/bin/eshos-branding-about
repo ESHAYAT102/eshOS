@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# eshos:summary=Edit, set, or reset About branding
+# eshos:group=branding
+# eshos:name=about
+# eshos:args=<image|text|reset>
+# eshos:examples=eshos branding about image | eshos branding about text | eshos branding about reset
+
+set -euo pipefail
+
+case "${1:-}" in
+image)
+  image=$(eshos-file-select --title "$(eshos-i18n branding.pickAboutImage)" --extensions "png svg")
+  if eshos-transcode-ascii "$image" ~/.config/eshos/branding/about.txt --width 54 --height 26; then
+    eshos-launch-about >/dev/null 2>&1
+  fi
+  ;;
+text)
+  eshos-launch-editor ~/.config/eshos/branding/about.txt >/dev/null 2>&1 && eshos-launch-about >/dev/null 2>&1
+  ;;
+reset)
+  cp "$ESHOS_PATH/icon.txt" ~/.config/eshos/branding/about.txt && eshos-launch-about >/dev/null 2>&1
+  ;;
+*)
+  echo "Usage: eshos-branding-about <image|text|reset>" >&2
+  exit 1
+  ;;
+esac

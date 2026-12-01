@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# eshos:summary=Run an app's command, or open the app list if it is not installed
+# eshos:args=<command> <how to start it...>
+# eshos:hidden=true
+
+program=${1:?Usage: eshos-app-or-choose <command> <how to start it...>}
+shift
+
+command -v "$program" >/dev/null && exec "$@"
+exec eshos-onboarding open apps

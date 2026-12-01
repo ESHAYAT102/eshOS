@@ -1,0 +1,85 @@
+#!/bin/bash
+
+# eshos:summary=Remove a supported browser and clean up eshOS browser defaults
+# eshos:args=<chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird>
+# eshos:examples=eshos remove browser firefox | eshos remove browser brave
+# eshos:requires-sudo=true
+
+set_fallback_default_browser() {
+  local current_browser
+  current_browser=$(eshos-cmd-default-browser)
+
+  if [[ $current_browser != $1 ]]; then
+    return
+  fi
+
+  # Hand links to whichever of the two Chromium-family defaults stays behind.
+  if [[ $1 != "google-chrome.desktop" ]] && eshos-cmd-present google-chrome-stable; then
+    env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser google-chrome.desktop || true
+  elif [[ $1 != "chromium.desktop" ]] && eshos-cmd-present chromium; then
+    env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser chromium.desktop || true
+  fi
+}
+
+case $1 in
+chrome)
+  echo "Removing Chrome..."
+  set_fallback_default_browser google-chrome.desktop
+  eshos-pkg-drop google-chrome
+  rm -f ~/.config/chrome-flags.conf
+  sudo rm -f /etc/opt/chrome/policies/managed/color.json /etc/opt/chrome/policies/managed/eshos.json /etc/opt/chrome/policies/managed/eshos-extensions.json
+  ;;
+chromium)
+  echo "Removing Chromium..."
+  set_fallback_default_browser chromium.desktop
+  eshos-pkg-drop chromium
+  rm -f ~/.config/chromium-flags.conf
+  sudo rm -f /etc/chromium/policies/managed/color.json /etc/chromium/policies/managed/eshos.json
+  ;;
+edge)
+  echo "Removing Edge..."
+  set_fallback_default_browser microsoft-edge.desktop
+  eshos-pkg-drop microsoft-edge-stable-bin
+  rm -f ~/.config/microsoft-edge-stable-flags.conf
+  sudo rm -f /etc/opt/edge/policies/managed/color.json /etc/opt/edge/policies/managed/eshos.json
+  ;;
+brave)
+  echo "Removing Brave..."
+  set_fallback_default_browser brave-browser.desktop
+  eshos-pkg-drop brave-bin
+  rm -f ~/.config/brave-flags.conf
+
+  if eshos-pkg-missing brave-origin-bin; then
+    sudo rm -rf /etc/brave
+  fi
+  ;;
+brave-origin)
+  echo "Removing Brave Origin..."
+  set_fallback_default_browser brave-origin.desktop
+  eshos-pkg-drop brave-origin-bin
+  rm -f ~/.config/brave-origin-flags.conf
+
+  if eshos-pkg-missing brave-bin; then
+    sudo rm -rf /etc/brave
+  fi
+  ;;
+firefox)
+  echo "Removing Firefox..."
+  set_fallback_default_browser firefox.desktop
+  eshos-pkg-drop firefox
+  ;;
+zen)
+  echo "Removing Zen..."
+  set_fallback_default_browser zen.desktop
+  eshos-pkg-drop zen-browser-bin
+  ;;
+ladybird)
+  echo "Removing Ladybird..."
+  set_fallback_default_browser org.ladybird.Ladybird.desktop
+  eshos-pkg-drop ladybird-bin
+  ;;
+*)
+  echo "Usage: eshos-remove-browser <chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird>"
+  exit 1
+  ;;
+esac

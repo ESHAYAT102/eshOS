@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# eshos:summary=Returns true when clamshell mode is active
+# eshos:hidden=true
+
+# Clamshell = lid closed while driving one or more external monitors.
+eshos-hw-laptop-closed && eshos-hw-external-monitors

@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# eshos:summary=Open the eshOS Discord community in the Discord app or a browser.
+
+invite="https://discord.gg/tXFUdasqhY"
+
+if eshos-cmd-present discord; then
+  exec setsid uwsm-app -- discord --url -- "discord://-/invite/${invite##*/}"
+else
+  exec eshos-launch-webapp "$invite"
+fi

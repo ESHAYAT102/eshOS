@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# eshos:summary=Toggle screensaver availability
+
+eshos-toggle screensaver-off
+
+if eshos-toggle-enabled screensaver-off; then
+  eshos-notification-send -g 󱄄 "$(eshos-i18n screensaver.disabled)"
+else
+  eshos-notification-send -g 󱄄 "$(eshos-i18n screensaver.enabled)"
+fi

@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# eshos:summary=Check if a Hyprland toggle is currently disabled (missing).
+# eshos:args=<flag-name>
+
+[[ ! -f "$HOME/.local/state/eshos/toggles/hypr/$1.lua" ]]

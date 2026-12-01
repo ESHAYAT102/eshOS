@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "eshos.emojis",
+  "name": "Emojis",
+  "version": "1.0.0",
+  "author": "eshOS",
+  "description": "Search, copy, and type emojis",
+  "kinds": [
+    "overlay"
+  ],
+  "entryPoints": {
+    "overlay": "Emojis.qml"
+  }
+}

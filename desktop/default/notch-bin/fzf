@@ -1,0 +1,65 @@
+#!/usr/bin/python3
+"""fzf for commands running on the island: the list is drawn by the island.
+
+NOTCH_EMPTY names a button to offer when a search matches nothing. Pressing it
+prints what was searched for and exits with status 10.
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+sys.dont_write_bytecode = True
+import notch_ui  # noqa: E402
+
+REAL = "/usr/bin/fzf"
+
+
+def real(data=None):
+    if data is None:
+        os.execv(REAL, [REAL, *sys.argv[1:]])
+    import subprocess
+    sys.exit(subprocess.run([REAL, *sys.argv[1:]], input=data).returncode)
+
+
+def parse(arguments):
+    found = {"multi": False, "preview": "", "alternate": "", "delimiter": "", "header": "", "query": ""}
+    index = 0
+    while index < len(arguments):
+        name, equals, value = arguments[index].partition("=")
+        if name in ("-m", "--multi"):
+            found["multi"] = True
+        elif name in ("--preview", "--delimiter", "-d", "--header", "--bind", "--query", "-q"):
+            if not equals:
+                index += 1
+                value = arguments[index] if index < len(arguments) else ""
+            if name == "--bind":
+                # "show the PKGBUILD instead" becomes a button.
+                key, _, command = value.partition(":change-preview:")
+                if command and "-Gp" in command:
+                    found["alternate"] = command
+            else:
+                found[{"-d": "delimiter", "-q": "query"}.get(name, name[2:])] = value
+        elif name in ("--with-nth", "--filter", "-f", "--expect", "--print-query"):
+            return None
+        index += 1
+    return found
+
+
+options = parse(sys.argv[1:])
+if options is None or sys.stdin.isatty() or not notch_ui.FOLDER:
+    real()
+data = sys.stdin.buffer.read()
+items = os.path.join(notch_ui.FOLDER, "items.txt")
+with open(items, "wb") as handle:
+    handle.write(data)
+reply = notch_ui.ask({"type": "pick", "items": items, "empty": os.environ.get("NOTCH_EMPTY", ""), **options})
+if reply is None:
+    real(data)
+if reply["status"] == "empty":
+    print("\n".join(reply["values"]))
+    sys.exit(10)
+if reply["status"] != "ok":
+    sys.exit(130)
+if not reply["values"]:
+    sys.exit(1)
+print("\n".join(reply["values"]))

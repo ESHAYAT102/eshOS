@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# eshos:summary=Detect whether this machine was installed for mainland China (docs/regions.md).
+# eshos:hidden=true
+
+[[ $(eshos-region) == "cn" ]]

@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# eshos:summary=Enable, disable, or toggle the touchpad
+# eshos:args=[on|off|toggle]
+
+exec eshos-toggle-input-device touchpad "${1:-toggle}"

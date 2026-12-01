@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=Codex
+Comment=Start Codex in a terminal
+Exec=eshos-agent --agent codex --app-id=org.eshos.codex
+Icon=eshos-agent-codex
+StartupWMClass=org.eshos.codex
+Terminal=false
+Type=Application
+Categories=Development;
+X-eshOS-Dock-Click=new

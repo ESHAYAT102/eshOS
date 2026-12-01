@@ -1,0 +1,10 @@
+#!/bin/bash
+# Yazi reads its theme from its own folder.
+set -euo pipefail
+
+theme="$HOME/.local/state/eshos/current/theme"
+config="$HOME/.config/yazi"
+[[ -f "$theme/yazi.toml" && -f "$theme/yazi.tmTheme" ]] || exit 0
+mkdir -p "$config"
+install -m 644 "$theme/yazi.tmTheme" "$config/eshos.tmTheme"
+install -m 644 "$theme/yazi.toml" "$config/theme.toml"

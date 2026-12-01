@@ -1,0 +1,24 @@
+pkgname=eshos-skater
+pkgver=r1.62d518d
+pkgrel=1
+pkgdesc="A terminal interface for skate"
+arch=(x86_64)
+url="https://get.eshayat.com/skater"
+license=(custom)
+depends=(glibc skate)
+makedepends=(go git)
+source=("skater::git+https://get.eshayat.com/skater.git")
+sha256sums=(SKIP)
+
+pkgver() {
+  printf 'r%s.%s' "$(git -C skater rev-list --count HEAD)" "$(git -C skater rev-parse --short HEAD)"
+}
+
+build() {
+  cd skater
+  GOPATH="$srcdir/go" GOFLAGS="-trimpath -modcacherw" go build -o skater .
+}
+
+package() {
+  install -Dm755 skater/skater "$pkgdir/usr/bin/skater"
+}

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=Kilo
+Comment=Start Kilo in a terminal
+Exec=eshos-agent --agent kilo --app-id=org.eshos.kilo
+Icon=eshos-agent-kilo
+StartupWMClass=org.eshos.kilo
+Terminal=false
+Type=Application
+Categories=Development;
+X-eshOS-Dock-Click=new

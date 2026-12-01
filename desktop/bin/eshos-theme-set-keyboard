@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# eshos:summary=Apply the current theme keyboard color to supported keyboards
+# eshos:hidden=true
+
+eshos-theme-set-keyboard-asus-rog
+eshos-theme-set-keyboard-f16

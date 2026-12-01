@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# eshos:summary=Detect ASUS Zenbook UX5406AA series laptops on Intel Panther Lake.
+
+eshos-hw-match "ux5406aa" && eshos-hw-intel-ptl

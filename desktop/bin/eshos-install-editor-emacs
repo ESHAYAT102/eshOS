@@ -1,0 +1,9 @@
+#!/bin/bash
+
+# eshos:summary=Install Emacs
+
+echo "Installing Emacs..."
+eshos-pkg-add emacs-wayland || exit
+
+# emacsclient opens a frame on the running daemon, not a second Emacs
+setsid uwsm-app -- gtk-launch emacsclient >/dev/null 2>&1 &

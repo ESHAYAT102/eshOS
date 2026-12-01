@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# eshos:summary=Enable, disable, or toggle the touch functionality of the screen
+# eshos:args=[on|off|toggle]
+
+exec eshos-toggle-input-device touchscreen "${1:-toggle}"

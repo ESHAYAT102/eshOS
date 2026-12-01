@@ -1,0 +1,9 @@
+#!/bin/bash
+
+# eshos:summary=Install Zed Editor
+
+echo "Installing Zed Editor..."
+# Its theme follows eshOS's (~/.config/zed/themes/eshos.json).
+eshos-pkg-add zed || exit
+
+setsid uwsm-app -- gtk-launch dev.zed.Zed >/dev/null 2>&1 &

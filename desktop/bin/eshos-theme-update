@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# eshos:summary=Update user-installed git themes
+
+mapfile -t themes < <(eshos-theme-extras)
+
+for theme in "${themes[@]}"; do
+  echo "Updating: $(basename "$theme")"
+  git -C "$theme" pull
+done

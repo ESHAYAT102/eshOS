@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# eshos:summary=Cache background switcher thumbnails for the current theme
+
+theme_name=$(cat "$HOME/.local/state/eshos/current/theme.name" 2>/dev/null)
+
+eshos-menu-images \
+  --cache-only \
+  "$HOME/.local/state/eshos/current/theme/backgrounds" \
+  "$HOME/.config/eshos/backgrounds/$theme_name"

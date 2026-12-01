@@ -1,0 +1,5 @@
+# Arch packages built again here because Arch's own build is older than a
+# library it must match: name, the version Arch ships, and the library. Once
+# Arch releases a newer version, the line is skipped and can go.
+# Quickshell refuses to promise anything when built against an older Qt.
+quickshell 0.3.2-1 qt6-base

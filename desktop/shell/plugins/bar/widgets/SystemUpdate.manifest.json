@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "eshos.system-update",
+  "name": "eshOS update",
+  "version": "1.0.0",
+  "author": "eshOS",
+  "description": "Indicates available eshOS updates",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "SystemUpdate.qml"
+  },
+  "barWidget": {
+    "displayName": "eshOS update",
+    "description": "Indicates available eshOS updates",
+    "category": "System",
+    "allowMultiple": false
+  }
+}

@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# eshos:summary=Toggle dedicated vs integrated GPU mode (the old name of eshos-device-gpu-hybrid).
+# eshos:hidden=true
+
+# Kept for bindings, menus and scripts that still call it by this name.
+exec eshos-device-gpu-hybrid "$@"

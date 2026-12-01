@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# eshos:summary=Open Voxtype configuration
+
+set -e
+
+eshos-launch-floating-terminal-with-presentation "voxtype configure"
+eshos-restart-shell

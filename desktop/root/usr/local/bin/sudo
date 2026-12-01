@@ -1,0 +1,52 @@
+#!/bin/bash
+# sudo, asking for its password in the notch: from any terminal, script or tool.
+# The terminal prompt is used only when the notch cannot be reached. A call that
+# already says how to ask, or not to ask, is passed on as it is.
+
+real=/usr/bin/sudo
+askpass=/usr/bin/eshos-askpass
+
+notch() {
+  [[ -n ${WAYLAND_DISPLAY:-} && -x $askpass ]] &&
+    pgrep -u "$UID" -f '^quickshell .*-p /usr/share/eshos/shell$' >/dev/null
+}
+
+# Look at sudo's own options only: everything from the command on is its business.
+value=false
+for argument in "$@"; do
+  if $value; then
+    value=false
+    continue
+  fi
+  case $argument in
+    --) break ;;
+    --stdin | --askpass | --non-interactive | --help | --version | --list | --reset-timestamp | --remove-timestamp)
+      exec "$real" "$@"
+      ;;
+    --chdir | --chroot | --close-from | --command-timeout | --group | --host | --other-user | --prompt | --role | --type | --user)
+      value=true
+      ;;
+    --*) ;;
+    -h) exec "$real" "$@" ;;
+    -?*)
+      flags=${argument#-}
+      for (( i = 0; i < ${#flags}; i++ )); do
+        case ${flags:i:1} in
+          S | A | n | V | l | k | K) exec "$real" "$@" ;;
+          C | D | R | T | U | g | h | p | r | t | u)
+            # Takes a value: the rest of this word, or else the next one.
+            (( i + 1 < ${#flags} )) || value=true
+            break
+            ;;
+        esac
+      done
+      ;;
+    *=*) ;;
+    *) break ;;
+  esac
+done
+
+if notch; then
+  SUDO_ASKPASS=$askpass exec "$real" -A "$@"
+fi
+exec "$real" "$@"

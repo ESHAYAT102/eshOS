@@ -1,0 +1,152 @@
+#!/usr/bin/python3
+"""Glance's guided face scan for the notch (run with Glance's own Python).
+
+    face-enroll --name <name> --preview <file.jpg>
+
+Reads the passphrase from stdin, writes the camera picture to the preview file
+as it goes, and prints one JSON object per line: progress (the pose asked for,
+which poses are in), then saved, or error. No picture of the
+face is kept: the preview is removed at the end.
+
+ESHOS_FACE_SIMULATE=1 acts out a scan without a camera or Glance, for trying
+the screens in a virtual machine. Nothing is saved.
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def emit(**fields):
+    print(json.dumps(fields), flush=True)
+
+
+def simulate(preview):
+    order = ["centre", "left", "top", "right", "bottom"]
+    text = {"centre": "Look straight at the camera", "left": "Turn your head slightly left",
+            "top": "Tilt your chin up slightly", "right": "Turn your head slightly right",
+            "bottom": "Tilt your chin down slightly"}
+    turn = {"left": (-1, 0), "right": (1, 0), "top": (0, -1), "bottom": (0, 1)}
+    size = 232
+    for step in range(len(order) * 4 + 1):
+        done = step // 4
+        pose = order[done] if done < len(order) else "done"
+        # A stand-in head and shoulders, looking where it was asked to.
+        across, down = turn.get(pose, (0, 0))
+        rows = bytearray()
+        for row in range(size):
+            for column in range(size):
+                x, y = column - size / 2, row - size / 2
+                nose = (x - across * 20) ** 2 + (y + 12 - down * 20) ** 2 < 8 ** 2
+                head = (x / 48) ** 2 + ((y + 16) / 60) ** 2 < 1
+                body = (x / 96) ** 2 + ((y - 118) / 66) ** 2 < 1
+                rows.extend((92, 92, 98) if nose else (142, 142, 147) if head or body else (44, 44, 46))
+        picture = preview.with_name("part-" + preview.name)
+        raw = picture.with_suffix(".ppm")
+        raw.write_bytes(b"P6 %d %d 255\n" % (size, size) + rows)
+        subprocess.run(["magick", str(raw), str(picture)], check=True)
+        picture.replace(preview)
+        raw.unlink()
+        emit(event="progress", pose=pose, instruction=text.get(pose, "Done"), captured=order[:done],
+             poseIndex=min(done, len(order) - 1), poseCount=len(order), holding=step % 4 > 1,
+             widened=False, face=True, tooFar=False, samples=done * 2, frame=step + 1)
+        time.sleep(0.35)
+    emit(event="saved")
+
+
+def disc_picture(native, observation):
+    """What Glance's own window shows: a square around the face, mirrored."""
+    height, width = native.shape[:2]
+    side = float(min(width, height))
+    across, down = width / 2.0, height / 2.0
+    if observation is not None:
+        x, y, w, h = observation.native_bounding_box
+        across, down = x + w / 2.0, y + h / 2.0
+        side = float(min(max(w, h) * 2.0, width, height))
+    half = side / 2.0
+    across = min(max(across, half), width - half)
+    down = min(max(down, half), height - half)
+    left, top = int(across - half), int(down - half)
+    return native[top:top + int(side), left:left + int(side)][:, ::-1]
+
+
+def scan(name, passphrase, preview):
+    import cv2
+    import numpy as np
+    from glanced import paths, store as store_module, v4l2
+    from glanced.camera import Camera, CameraConfig
+    from glanced.enroll import GuidedSession
+    from glanced.scan import FaceProcessor
+
+    paths.STORE_PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    device = v4l2.resolve(None)
+    processor = FaceProcessor()
+    session = GuidedSession()
+    started = time.monotonic()
+    shown = 0.0
+    frame = 0
+    try:
+        with Camera(CameraConfig(device=device)) as camera:
+            for native in camera.frames():
+                now = time.monotonic()
+                if now - started > 180:
+                    raise TimeoutError("The scan took too long. Try again in better light.")
+                observation = processor.process(native, now, want_embedding=True)
+                completed = session.offer(observation, now, frame_width=native.shape[1])
+                progress = session.progress
+                # About twenty pictures a second, and every captured pose.
+                if now - shown >= 0.05 or completed is not None or session.complete:
+                    shown = now
+                    frame += 1
+                    square = cv2.resize(disc_picture(native, observation), (464, 464), interpolation=cv2.INTER_AREA)
+                    part = preview.with_name("part-" + preview.name)
+                    cv2.imwrite(str(part), cv2.cvtColor(np.ascontiguousarray(square), cv2.COLOR_RGB2BGR))
+                    part.replace(preview)
+                    pose = None if session.complete else progress.pose
+                    emit(event="progress", pose=pose.name if pose else "done",
+                         instruction=pose.instruction if pose else "Done",
+                         captured=list(progress.captured_poses), poseIndex=progress.pose_index,
+                         poseCount=progress.pose_count, holding=bool(progress.holding),
+                         widened=bool(progress.widened), face=bool(progress.face_detected),
+                         tooFar=bool(progress.too_far), samples=len(session.embeddings), frame=frame)
+                if session.complete:
+                    break
+    finally:
+        processor.close()
+    if not session.complete:
+        raise RuntimeError("The camera stopped before the scan was done.")
+
+    rows = np.stack(session.embeddings).astype(np.float32)
+    # Replaces any earlier enrolment, which an older password may have locked,
+    # and only now that the scan has succeeded.
+    identity = store_module.Identity(name=name, embeddings=rows)
+    store_module.save(store_module.EnrollmentStore(identities=[identity]), passphrase, paths.STORE_PATH)
+    emit(event="saved")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--name", required=True)
+    parser.add_argument("--preview", required=True, type=Path)
+    arguments = parser.parse_args()
+    passphrase = sys.stdin.readline().rstrip("\n")
+    os.umask(0o077)
+    try:
+        if os.environ.get("ESHOS_FACE_SIMULATE"):
+            simulate(arguments.preview)
+        else:
+            scan(arguments.name, passphrase, arguments.preview)
+    except Exception as error:  # every failure reaches the screen as a sentence
+        emit(event="error", message=str(error) or type(error).__name__)
+        return 1
+    finally:
+        arguments.preview.unlink(missing_ok=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# eshos:summary=Install the ChatGPT desktop app
+# eshos:requires-sudo=true
+
+set -e
+
+echo "Installing ChatGPT..."
+eshos-pkg-add-curated openai-codex-desktop
+
+echo "Opening ChatGPT..."
+setsid uwsm-app -- /usr/bin/chatgpt >/dev/null 2>&1 &
+
+echo ""
+echo "ChatGPT has been installed."

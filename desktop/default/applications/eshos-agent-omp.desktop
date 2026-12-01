@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=Oh My Pi
+Comment=Start Oh My Pi in a terminal
+Exec=eshos-agent --agent omp --app-id=org.eshos.omp
+Icon=eshos-agent-omp
+StartupWMClass=org.eshos.omp
+Terminal=false
+Type=Application
+Categories=Development;
+X-eshOS-Dock-Click=new

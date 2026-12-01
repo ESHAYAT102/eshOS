@@ -1,0 +1,11 @@
+[Unit]
+Description=eshOS first boot setup
+ConditionPathExists=!/var/lib/eshos/first-boot-done
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/eshos/first-boot
+
+[Install]
+WantedBy=multi-user.target

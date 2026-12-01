@@ -1,0 +1,1 @@
+../../../../.local/state/eshos/current/theme/neovim.lua

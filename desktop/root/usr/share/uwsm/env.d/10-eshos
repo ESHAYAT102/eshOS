@@ -1,0 +1,31 @@
+# Changes require a restart to take effect.
+
+# UWSM doesn't source /etc/profile.d, so pull the env bootstrap in directly.
+[ -r /usr/share/eshos/default/bash/env-bootstrap ] && . /usr/share/eshos/default/bash/env-bootstrap
+
+# eshOS session defaults. Users can override these in ~/.config/uwsm/default
+# or, preferably, ~/.config/uwsm/env.d/*.
+if [ -f "${ESHOS_PATH%/}/default/uwsm/default" ]; then
+  . "${ESHOS_PATH%/}/default/uwsm/default"
+else
+  export TERMINAL=xdg-terminal-exec
+  export EDITOR="eshos-launch-editor --inline"
+fi
+
+# Optional user overrides kept for compatibility with older installs.
+[ -f "$HOME/.config/uwsm/default" ] && . "$HOME/.config/uwsm/default"
+
+# aquamarine keeps whatever a display shows rather than set its mode, which is
+# the boot splash's picture only for the first compositor after it
+# (default/splash/hold); after the login screen it is the console.
+if [ -e /run/eshos-splash-hold/adopt ]; then
+  export AQ_SPLASH_ADOPT=1
+else
+  unset AQ_SPLASH_ADOPT
+fi
+
+# Programs that run sudo -A themselves get the notch's password prompt too.
+export SUDO_ASKPASS=/usr/bin/eshos-askpass
+
+# The shell and other Qt apps use the same icons as GTK.
+export QS_ICON_THEME="MacOS Icons"

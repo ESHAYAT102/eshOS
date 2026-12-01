@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# eshos:summary=Focus the next or previous Herdr tab, wrapping around
+# eshos:args=<next|prev>
+
+case ${1:-} in
+  next) step=1 ;;
+  prev) step=-1 ;;
+  *) echo "Usage: eshos-herdr-tab <next|prev>" >&2; exit 2 ;;
+esac
+
+tab=$(herdr tab list 2>/dev/null | jq -r --argjson step "$step" '
+  .result.tabs | length as $n | (map(.focused) | index(true)) as $i
+  | if $i == null then empty else .[($i + $step + $n) % $n].tab_id end') || exit 0
+[[ -n $tab ]] && herdr tab focus "$tab" >/dev/null 2>&1

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "eshos.disk-speedtest",
+  "name": "Disk speed test",
+  "version": "1.0.0",
+  "author": "eshOS",
+  "description": "Live disk write and read speed dials. Summon with: eshos-shell shell summon eshos.disk-speedtest",
+  "kinds": [
+    "panel"
+  ],
+  "entryPoints": {
+    "panel": "Panel.qml"
+  }
+}

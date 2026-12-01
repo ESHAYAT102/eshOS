@@ -1,0 +1,6 @@
+# The only folders a home directory starts with, besides ~/code.
+DOWNLOAD=Downloads
+DOCUMENTS=Documents
+MUSIC=Music
+PICTURES=Pictures
+VIDEOS=Videos

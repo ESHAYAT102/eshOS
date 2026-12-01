@@ -1,0 +1,10 @@
+#!/bin/bash
+# What has to differ between machines, so it cannot come in the image.
+set -euo pipefail
+
+# Each machine signs with its own pacman master key.
+pacman-key --init
+pacman-key --populate archlinux
+
+mkdir -p /var/lib/eshos
+touch /var/lib/eshos/first-boot-done

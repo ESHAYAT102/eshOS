@@ -1,0 +1,48 @@
+#!/bin/bash
+
+# eshos:summary=Write the boot menu: one entry for each installed kernel
+# eshos:hidden=true
+# eshos:requires-sudo=true
+
+set -euo pipefail
+
+conf=${ESHOS_LIMINE_CONF:-/boot/limine.conf}
+chosen_file=${ESHOS_KERNEL_CHOICE:-/etc/eshos/kernel}
+modules=${ESHOS_MODULES_DIR:-/usr/lib/modules}
+
+(( EUID == 0 )) || exec sudo "$(readlink -f "$0")" "$@"
+[[ -f $conf ]] || exit 0
+
+# Everything above the first entry stays as it is, and so does the kernel
+# command line the installer wrote.
+cmdline=$(sed -n 's/^ *cmdline: //p' "$conf" | head -1)
+[[ -n $cmdline ]] || { echo "$conf names no kernel command line." >&2; exit 1; }
+
+mapfile -t kernels < <(cat "$modules"/*/pkgbase 2>/dev/null | sort -u)
+chosen=$(cat "$chosen_file" 2>/dev/null || echo linux)
+# The chosen kernel first, which is what the menu starts.
+ordered=()
+for kernel in "${kernels[@]}"; do [[ $kernel != "$chosen" ]] || ordered+=("$kernel"); done
+for kernel in "${kernels[@]}"; do [[ $kernel == "$chosen" ]] || ordered+=("$kernel"); done
+(( ${#ordered[@]} )) || { echo "No kernel is installed; the boot menu is unchanged." >&2; exit 1; }
+
+new=$(mktemp)
+trap 'rm -f "$new"' EXIT
+sed '/^\//,$d' "$conf" >"$new"
+written=0
+for kernel in "${ordered[@]}"; do
+  [[ -f ${conf%/*}/vmlinuz-$kernel && -f ${conf%/*}/initramfs-$kernel.img ]] || continue
+  name=eshOS
+  (( written == 0 )) || name="eshOS ($kernel)"
+  cat >>"$new" <<ENTRY
+/$name
+    protocol: linux
+    path: boot():/vmlinuz-$kernel
+    cmdline: $cmdline
+    module_path: boot():/initramfs-$kernel.img
+
+ENTRY
+  written=$((written + 1))
+done
+(( written )) || { echo "No kernel has both an image and an initramfs; the boot menu is unchanged." >&2; exit 1; }
+cat "$new" >"$conf"

@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# eshos:summary=Overwrite the user config for hyprsunset with the eshOS default and restart the service.
+
+eshos-refresh-config hypr/hyprsunset.conf
+eshos-restart-hyprsunset

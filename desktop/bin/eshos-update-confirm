@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# eshos:summary=Prompt for confirmation before starting an update
+
+gum style --border normal --padding "1 2" \
+  "$(eshos-i18n update.ready)" \
+  "" \
+  "• $(eshos-i18n update.cannotStop)" \
+  "• $(eshos-i18n update.connectPower)"
+
+echo
+
+if ! gum confirm --affirmative "$(eshos-i18n common.yes)" --negative "$(eshos-i18n common.no)" "$(eshos-i18n update.continue)"; then
+  echo "$(eshos-i18n update.cancelled)"
+  exit 1
+fi

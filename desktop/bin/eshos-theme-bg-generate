@@ -1,0 +1,23 @@
+#!/bin/bash
+
+# eshos:summary=Draw a theme background from its colors and the eshOS mark
+# eshos:args=<theme-dir>
+# eshos:hidden=true
+
+# A theme with no backgrounds of its own, because eshos-themes-backgrounds
+# isn't installed or the theme ships none, still gets one: the eshOS mark in
+# the theme's accent, centered on its background color, as backgrounds/eshos.png.
+
+theme=${1:?Usage: eshos-theme-bg-generate <theme-dir>}
+
+background=$(eshos-theme-color --file "$theme/colors.toml" background 2>/dev/null)
+accent=$(eshos-theme-color --file "$theme/colors.toml" accent 2>/dev/null)
+if [[ -z $background || -z $accent ]]; then
+  echo "eshos-theme-bg-generate: $theme/colors.toml names no background and accent" >&2
+  exit 1
+fi
+
+mkdir -p "$theme/backgrounds"
+magick -size 3840x2160 "xc:$background" \
+  -font eshos -pointsize 432 -fill "$accent" -gravity center -annotate +0+0 $'' \
+  "$theme/backgrounds/eshos.png"

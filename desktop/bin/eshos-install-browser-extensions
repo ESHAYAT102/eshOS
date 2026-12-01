@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# eshos:summary=eshOS adds no extensions to browsers
+# eshos:hidden=true
+
+exit 0

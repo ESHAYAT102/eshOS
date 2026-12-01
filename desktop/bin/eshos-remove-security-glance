@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# eshos:summary=Turn off Glance face unlock
+# eshos:requires-sudo=true
+
+set -e
+
+sudo sed -i '/pam_glance\.so\|eshos\/arm-face/d' /etc/pam.d/sudo
+systemctl --user disable --now glanced.service
+gum confirm "Also delete your stored face data?" && rm -rf -- "${HOME:?}/.local/share/glance"
+echo "Face unlock is off."

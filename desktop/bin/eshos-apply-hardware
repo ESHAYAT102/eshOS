@@ -1,0 +1,98 @@
+#!/bin/bash
+
+# eshos:summary=Apply eshOS hardware-specific packages and system configuration
+# eshos:group=apply
+# eshos:requires-sudo=true
+# eshos:examples=eshos apply hardware --install-user dhh
+# eshos:hidden=true
+
+set -euo pipefail
+
+usage() {
+  cat <<USAGE
+Usage: eshos apply hardware --install-user USER
+       eshos apply hardware --defer-provisioning
+
+Runs idempotent hardware detection/setup for the installed machine. This is
+called by eshos-apply-system during ISO finalization and can be rerun later
+for diagnostics or after hardware/package updates.
+
+--defer-provisioning runs without an install user (deferred-provisioning installs create the user at
+first boot); group grants are recorded in /var/lib/eshos/provisioning/groups.
+
+In an image build (/var/lib/eshos/image/target exists) nothing runs here: every step is queued
+for eshos-provision-hardware on the machine's first boot.
+USAGE
+}
+
+install_user="${ESHOS_INSTALL_USER:-}"
+defer_provisioning=0
+while (($#)); do
+  case "$1" in
+    --install-user)
+      install_user="${2:-}"
+      shift 2
+      ;;
+    --defer-provisioning)
+      defer_provisioning=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+if (( EUID != 0 )); then
+  echo "Error: eshos-apply-hardware must run as root" >&2
+  exit 1
+fi
+
+if (( defer_provisioning )); then
+  install_user=""
+else
+  if [[ -z $install_user || $install_user == "root" ]]; then
+    echo "Error: --install-user must name the target non-root user" >&2
+    exit 1
+  fi
+
+  if ! getent passwd "$install_user" >/dev/null; then
+    echo "Error: user '$install_user' does not exist" >&2
+    exit 1
+  fi
+fi
+
+export ESHOS_INSTALL_USER="$install_user"
+# Only eshos-provision-hardware runs steps as an image's first boot.
+unset ESHOS_IMAGE_DEFERRED_HARDWARE
+export ESHOS_PATH="${ESHOS_PATH:-/usr/share/eshos}"
+export ESHOS_INSTALL="${ESHOS_INSTALL:-$ESHOS_PATH/install}"
+export ESHOS_INSTALL_LOG_FILE="${ESHOS_INSTALL_LOG_FILE:-/var/log/eshos-install.log}"
+export PATH="$ESHOS_PATH/bin:$PATH"
+
+source "$ESHOS_INSTALL/helpers/logging.sh"
+source "$ESHOS_INSTALL/helpers/image-target.sh"
+
+eshos_image_init
+eshos_image_lock
+if eshos_image_manifest_present; then
+  eshos_image_read_manifest
+  eshos_image_defer_hardware
+else
+  ESHOS_PKG_QUEUE_FILE=$(mktemp)
+  ESHOS_SERVICE_QUEUE_FILE=$(mktemp)
+  export ESHOS_PKG_QUEUE_FILE ESHOS_SERVICE_QUEUE_FILE
+  trap 'rm -f "$ESHOS_PKG_QUEUE_FILE" "$ESHOS_SERVICE_QUEUE_FILE"' EXIT
+
+  source "$ESHOS_INSTALL/hardware/all.sh"
+
+  if [[ -s $ESHOS_PKG_QUEUE_FILE || -s $ESHOS_SERVICE_QUEUE_FILE ]]; then
+    run_logged "$ESHOS_INSTALL/helpers/flush-packages.sh"
+  fi
+fi

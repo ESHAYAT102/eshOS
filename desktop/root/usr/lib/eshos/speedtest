@@ -1,0 +1,147 @@
+#!/usr/bin/python3 -I
+"""eshOS's network speed test client, against Cloudflare's public speed test.
+
+    speedtest down|up
+
+Prints the running rate in Mbps about four times a second and the final rate
+last, one number per line, which is what the speed test panel reads. Exits 0
+with a result, 1 when the test fails and 2 for a usage error.
+"""
+
+import ctypes
+import http.client
+import os
+import signal
+import sys
+import threading
+import time
+
+HOST = "speed.cloudflare.com"
+CONNECTIONS = {"down": 6, "up": 4}
+WARMUP = 1.5
+WINDOW = 5.0
+CHUNK = 64 * 1024
+DOWNLOAD = 25_000_000
+HEADERS = {"User-Agent": "eshos-speedtest", "Referer": f"https://{HOST}/"}
+
+lock = threading.Lock()
+moved = 0
+errors = []
+stop = threading.Event()
+
+
+def count(n):
+    global moved
+    with lock:
+        moved += n
+
+
+def total():
+    with lock:
+        return moved
+
+
+def download(connection):
+    connection.request("GET", f"/__down?bytes={DOWNLOAD}", headers=HEADERS)
+    response = connection.getresponse()
+    if response.status != 200:
+        raise OSError(f"the server answered {response.status}")
+    while not stop.is_set():
+        data = response.read(CHUNK)
+        if not data:
+            return
+        count(len(data))
+    connection.close()
+
+
+def upload(connection, size):
+    """Sends `size` bytes, counted as they leave; returns the next size."""
+
+    def body():
+        block = bytes(CHUNK)
+        for _ in range(size // CHUNK):
+            if stop.is_set():
+                raise InterruptedError
+            yield block
+            count(CHUNK)
+
+    started = time.monotonic()
+    connection.request("POST", "/__up", body=body(),
+                       headers={**HEADERS, "Content-Length": str(size // CHUNK * CHUNK),
+                                "Content-Type": "application/octet-stream"})
+    response = connection.getresponse()
+    response.read()
+    if response.status != 200:
+        raise OSError(f"the server answered {response.status}")
+    # Larger requests on faster links, so the answers cost less of the time.
+    return min(size * 2, 16_000_000) if time.monotonic() - started < 0.25 else size
+
+
+def worker(direction):
+    size = 4 * CHUNK
+    failures = 0
+    connection = None
+    while not stop.is_set():
+        try:
+            if connection is None:
+                connection = http.client.HTTPSConnection(HOST, timeout=8)
+            if direction == "down":
+                download(connection)
+            else:
+                size = upload(connection, size)
+            failures = 0
+        except InterruptedError:
+            return
+        except (OSError, http.client.HTTPException) as error:
+            connection = None
+            failures += 1
+            if failures == 3:
+                errors.append(str(error) or type(error).__name__)
+                return
+            time.sleep(0.2)
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] not in CONNECTIONS:
+        print("Usage: speedtest down|up", file=sys.stderr)
+        return 2
+    direction = sys.argv[1]
+
+    # A closed panel never leaves transfers running.
+    ctypes.CDLL(None).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
+    parent = os.environ.get("ESHOS_SPEEDTEST_PARENT_PID")
+    if parent and parent != str(os.getppid()):
+        return 1
+
+    threads = [threading.Thread(target=worker, args=(direction,), daemon=True)
+               for _ in range(CONNECTIONS[direction])]
+    for thread in threads:
+        thread.start()
+
+    # Connecting and warming up stay outside the measurement.
+    deadline = time.monotonic() + 8
+    while total() == 0 and time.monotonic() < deadline and any(t.is_alive() for t in threads):
+        time.sleep(0.05)
+    if total() == 0:
+        print(f"The speed test failed: {errors[0] if errors else 'nothing arrived'}", file=sys.stderr)
+        return 1
+    time.sleep(WARMUP)
+
+    base, started = total(), time.monotonic()
+    rate = 0.0
+    while (elapsed := time.monotonic() - started) < WINDOW:
+        time.sleep(min(0.25, WINDOW - elapsed))
+        rate = (total() - base) * 8 / (time.monotonic() - started) / 1e6
+        print(f"{rate:.2f}", flush=True)
+        if not any(t.is_alive() for t in threads):
+            break
+    stop.set()
+    if rate <= 0:
+        print(f"The speed test failed: {errors[0] if errors else 'the transfer stopped'}", file=sys.stderr)
+        return 1
+    print(f"{rate:.2f}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

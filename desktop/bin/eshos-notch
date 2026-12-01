@@ -1,0 +1,38 @@
+#!/bin/bash
+
+# eshos:summary=Run a command on the notch: its questions and output are shown there
+# eshos:args=[--title <title>] <shell command>
+# eshos:hidden=true
+
+# Exits 75 when the notch cannot take it (not running, or already busy), so the
+# caller can open an ordinary terminal window instead.
+source "$ESHOS_PATH/default/notch-bin/notch-lib.sh"
+
+title=""
+if [[ ${1:-} == --title ]]; then
+  title=${2:-}
+  shift 2
+fi
+command=${1:?Usage: eshos-notch [--title <title>] <command>}
+[[ -n $title ]] || title=$(title "$command")
+
+base=${XDG_RUNTIME_DIR:-/tmp}/eshos-notch
+mkdir -p -m 700 "$base" || exit 75
+folder=$(mktemp -d "$base/run.XXXXXX") || exit 75
+printf '%s\n' "$command" >"$folder/command.sh"
+{
+  # Commands started here find the notch's wrappers first, so their questions
+  # stay on the notch.
+  printf 'export ESHOS_NOTCH=1 NOTCH_DIR=%q PATH=%q\n' "$folder" "$ESHOS_PATH/default/notch-bin:$PATH"
+  printf 'cd -- %q 2>/dev/null\n' "$PWD"
+  printf 'source eshos-restart-gum 2>/dev/null\n'
+  # script(1) keeps the output for the notch while the command still has a
+  # terminal of its own.
+  printf 'script -qefc %q %q\n' "bash $(printf %q "$folder/command.sh")" "$folder/log"
+  printf 'echo $? >%q\n' "$folder/status"
+} >"$folder/run.sh"
+
+reply=$(eshos-shell eshos.terminal run "$folder" "$title" 2>/dev/null)
+[[ $reply == ok ]] && exit 0
+rm -rf -- "${folder:?}"
+exit 75

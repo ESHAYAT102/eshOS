@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# eshos:summary=Refresh the ~/.config/chromium-flags.conf file from the eshOS defaults.
+
+# Refresh the Chromium configuration
+eshos-refresh-config chromium-flags.conf
+
+# Install/refresh the native messaging hosts used by the bundled extensions
+eshos-install-chromium-copy-url
+eshos-install-chromium-ytdlp
+
+# Put the Snapdragon camera and video decoding settings back. Last, so a
+# failure of either is the command's result.
+status=0
+eshos-install-camera || status=$?
+eshos-install-video-decode || status=$?
+exit "$status"

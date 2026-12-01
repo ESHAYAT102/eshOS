@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# eshos:summary=Install the NordVPN service with optional GUI.
+# eshos:requires-sudo=true
+
+echo "Installing NordVPN..."
+eshos-pkg-add nordvpn-bin
+
+echo "Enabling NordVPN daemon..."
+sudo systemctl enable --now nordvpnd
+
+echo "Adding user to nordvpn group..."
+sudo usermod -aG nordvpn "$USER"
+
+echo -e "\nNordVPN installed! After reboot, run 'nordvpn login' to authenticate."
+
+echo
+gum confirm --affirmative "$(eshos-i18n common.yes)" --negative "$(eshos-i18n common.no)" "$(eshos-i18n nordvpn.rebootNow)" && eshos-system reboot

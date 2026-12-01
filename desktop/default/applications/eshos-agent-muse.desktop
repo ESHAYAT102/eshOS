@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=Muse Code
+Comment=Start Muse Code in a terminal
+Exec=eshos-agent --agent muse --app-id=org.eshos.muse
+Icon=eshos-agent-muse
+StartupWMClass=org.eshos.muse
+Terminal=false
+Type=Application
+Categories=Development;
+X-eshOS-Dock-Click=new

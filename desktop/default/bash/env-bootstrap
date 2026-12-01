@@ -1,0 +1,9 @@
+# Single source of truth for ESHOS_PATH and PATH adjustments. Sourced by
+# /etc/profile.d/eshos.sh, the uwsm session and the shell startup files.
+export ESHOS_PATH=/usr/share/eshos
+
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) PATH="${PATH:+$PATH:}$HOME/.local/bin" ;;
+esac
+export PATH

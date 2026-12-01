@@ -1,0 +1,107 @@
+{
+  "title_bar": {
+    "show": "never"
+  },
+  "format_on_save": "on",
+  "buffer_line_height": "standard",
+  "vim_mode": true,
+  "cli_default_open_behavior": "existing_window",
+  "tab_bar": {
+    "show_nav_history_buttons": false,
+  },
+  "agent_servers": {
+    "codex-acp": {
+      "type": "registry",
+    },
+  },
+  "auto_indent": true,
+  "hard_tabs": false,
+  "vim": {
+    "use_smartcase_find": true,
+    "toggle_relative_line_numbers": true,
+  },
+  "toolbar": {
+    "code_actions": true,
+    "agent_review": true,
+    "selections_menu": true,
+    "quick_actions": false,
+    "breadcrumbs": false,
+  },
+  "scrollbar": {
+    "cursors": true,
+    "show": "auto",
+  },
+  "scroll_sensitivity": 4,
+  "agent": {
+    "default_model": {
+      "effort": "low",
+      "enable_thinking": true,
+      "provider": "openai-subscribed",
+      "model": "gpt-6.1-sol",
+    },
+    "favorite_models": [],
+    "model_parameters": [],
+  },
+  "show_edit_predictions": false,
+  "collaboration_panel": {
+    "dock": "right",
+  },
+  "outline_panel": {
+    "dock": "right",
+  },
+  "git_panel": {
+    "dock": "left",
+  },
+  "project_panel": {
+    "dock": "left",
+  },
+  "minimap": {
+    "show": "always",
+  },
+  "session": {
+    "trust_all_worktrees": true,
+  },
+  "terminal": {
+    "cursor_shape": "bar",
+  },
+  "sticky_scroll": {
+    "enabled": false,
+  },
+  "cursor_blink": true,
+  "buffer_font_fallbacks": ["Consolas", "Courier New", "monospace"],
+  "buffer_font_family": "JetBrainsMono Nerd Font",
+  "linked_edits": true,
+  "soft_wrap": "editor_width",
+  "icon_theme": {
+    "mode": "dark",
+    "light": "Symbols Icon Theme",
+    "dark": "Symbols Icon Theme",
+  },
+  "base_keymap": "VSCode",
+  "ui_font_size": 15,
+  "buffer_font_size": 14.0,
+  "theme": {
+    "mode": "dark",
+    "light": "One Light",
+    "dark": "eshOS",
+  },
+  // Fetched the first time Zed runs with a network.
+  "auto_install_extensions": {
+    "catppuccin-blur": true,
+    "color-highlight": true,
+    "comment": true,
+    "dockerfile": true,
+    "emmet": true,
+    "go-snippets": true,
+    "harper": true,
+    "html": true,
+    "html-snippets": true,
+    "live-server": true,
+    "lua": true,
+    "nextjs-react-snippets": true,
+    "python-snippets": true,
+    "react-typescript-snippets": true,
+    "symbols": true,
+    "toml": true,
+  },
+}

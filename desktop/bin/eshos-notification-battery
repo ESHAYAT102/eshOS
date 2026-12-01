@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# eshos:summary=Show the current battery status notification
+
+eshos-notification-send -g 󰁹 -u low "$(eshos-battery-status)"

@@ -1,0 +1,24 @@
+pkgname=eshos-argus
+pkgver=r1.9345e2b
+pkgrel=1
+pkgdesc="Named sets of environment variables across repositories and projects"
+arch=(x86_64)
+url="https://get.eshayat.com/argus"
+license=(custom)
+depends=(glibc git)
+makedepends=(go git)
+source=("argus::git+https://get.eshayat.com/argus.git")
+sha256sums=(SKIP)
+
+pkgver() {
+  printf 'r%s.%s' "$(git -C argus rev-list --count HEAD)" "$(git -C argus rev-parse --short HEAD)"
+}
+
+build() {
+  cd argus
+  GOPATH="$srcdir/go" GOFLAGS="-trimpath -modcacherw" go build -o argus ./cmd/argus
+}
+
+package() {
+  install -Dm755 argus/argus "$pkgdir/usr/bin/argus"
+}

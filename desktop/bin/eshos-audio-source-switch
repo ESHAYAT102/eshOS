@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# eshos:summary=Cycle to the next media source and transfer playback when the current source is playing
+# eshos:args=[next|previous]
+# eshos:examples=eshos audio source switch | eshos-audio-source-switch previous
+
+direction="${1:-next}"
+
+case "$direction" in
+  next)
+    eshos-shell media sourceSwitch
+    ;;
+  previous)
+    eshos-shell media sourceSwitchPrevious
+    ;;
+  *)
+    echo "Usage: eshos-audio-source-switch [next|previous]" >&2
+    exit 1
+    ;;
+esac

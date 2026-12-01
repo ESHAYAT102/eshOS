@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# eshos:summary=Show, list, or set the kernel that boots by default
+# eshos:args=[get|list|set <kernel>]
+# eshos:requires-sudo=true
+
+set -euo pipefail
+
+chosen_file=${ESHOS_KERNEL_CHOICE:-/etc/eshos/kernel}
+modules=${ESHOS_MODULES_DIR:-/usr/lib/modules}
+installed() { cat "$modules"/*/pkgbase 2>/dev/null | sort -u; }
+
+case ${1:-get} in
+  get) cat "$chosen_file" 2>/dev/null || echo linux ;;
+  list) installed ;;
+  set)
+    kernel=${2:?Usage: eshos-kernel set <kernel>}
+    installed | grep -qxF -- "$kernel" || { echo "$kernel is not an installed kernel." >&2; exit 1; }
+    # From the menu there is no terminal, so the notch asks for the password.
+    if (( EUID != 0 )); then
+      sudo "$(readlink -f "$0")" set "$kernel"
+      eshos-state set reboot-required
+      eshos-notification-send "$kernel will start after the next restart."
+      exit
+    fi
+    install -d /etc/eshos
+    echo "$kernel" >"$chosen_file"
+    eshos-boot-entries
+    ;;
+  *) echo "Usage: eshos-kernel [get|list|set <kernel>]" >&2; exit 2 ;;
+esac

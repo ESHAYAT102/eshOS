@@ -1,0 +1,3 @@
+#!/bin/sh
+# No logo on the island.
+exit 0

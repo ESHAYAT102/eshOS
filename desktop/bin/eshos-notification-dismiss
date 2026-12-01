@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# eshos:summary=Dismiss a notification by summary substring. Used by the first-run notifications to dismiss them after clicking for action.
+# eshos:args=<summary>
+
+if (($# == 0)); then
+  echo "Usage: eshos-notification-dismiss <summary>"
+  exit 1
+fi
+
+eshos-shell -q notifications dismiss "$1"

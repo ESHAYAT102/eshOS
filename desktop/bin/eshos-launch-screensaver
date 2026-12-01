@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# eshos:summary=Launch the eshOS screensaver on every display.
+# eshos:args=[force] [options]
+
+exec /usr/lib/eshos-screensaver/eshos-screensaver "$@"

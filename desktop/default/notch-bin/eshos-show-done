@@ -1,0 +1,4 @@
+#!/bin/sh
+# The island shows how a command ended, so there is no key to wait for here.
+[ -n "${NOTCH_DIR:-}" ] && printf '%s' "${1:-0}" >"$NOTCH_DIR/done"
+exit 0

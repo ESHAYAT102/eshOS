@@ -1,0 +1,51 @@
+# The preinstalled apps that Arch's own repositories package. Those from the
+# AUR are in aur.list; eshOS's own recipes are in pkgs/. Further apps are
+# offered during setup (desktop/default/apps/catalog.json).
+
+# Files and media
+mpv
+loupe
+papers
+shotwell
+dcraw
+kew
+cava
+
+# Chat, notes and sharing
+
+# Editors and AI
+tree-sitter-cli
+stylua
+# Neovim unpacks the tools it downloads.
+unzip
+
+# Zen shows a warning on its first page without it.
+speech-dispatcher
+
+# Terminal
+skate
+zsh-autosuggestions
+zsh-syntax-highlighting
+zsh-completions
+
+# Development
+base-devel
+github-cli
+glab
+bun
+pnpm
+
+# Remote and system
+mosh
+tailscale
+nwg-look
+
+# Face unlock, fingerprint and security keys
+fprintd
+pam-u2f
+
+# Fonts the apps and themes draw with
+ttf-material-symbols-variable
+
+# Restoring a snapshot rebuilds the boot images inside it.
+arch-install-scripts

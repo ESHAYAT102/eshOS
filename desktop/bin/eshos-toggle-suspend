@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# eshos:summary=Toggle suspend availability in the system menu
+
+if eshos-sleep-disabled; then
+  eshos-notification-send -g 󰒲 "$(eshos-i18n suspend.turnedOffOnMachine)"
+  exit 0
+fi
+
+eshos-toggle suspend-off
+
+if eshos-toggle-enabled suspend-off; then
+  eshos-notification-send -g 󰒲 "$(eshos-i18n suspend.removedFromMenu)"
+else
+  eshos-notification-send -g 󰒲 "$(eshos-i18n suspend.availableInMenu)"
+fi

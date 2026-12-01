@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# eshos:summary=Toggle the current weather panel
+
+eshos-shell shell toggle eshos.weather

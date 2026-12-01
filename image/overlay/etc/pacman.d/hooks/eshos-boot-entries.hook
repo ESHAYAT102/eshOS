@@ -1,0 +1,12 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Type = Path
+Target = usr/lib/modules/*/pkgbase
+
+[Action]
+Description = Updating the boot menu...
+When = PostTransaction
+Exec = /usr/share/eshos/bin/eshos-boot-entries
+Depends = mkinitcpio

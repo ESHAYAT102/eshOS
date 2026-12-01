@@ -1,0 +1,55 @@
+# Hyprland global shortcuts the eshOS shell registers, one per line: a menu
+# route to toggle, a panel plugin to toggle, a volume or brightness key, or an
+# argument-free IPC call as target.method. A binding written as o.bind(keys,
+# description, { menu = "theme" }), { panel = "eshos.emojis" },
+# { audio = "raise" }, { brightness = "raise" } or { ipc = "media.next" }
+# dispatches the matching shortcut straight to the shell, with no process to
+# spawn per keypress. Anything missing here still binds, through the
+# eshos-menu, eshos-shell, eshos-audio-output-volume or
+# eshos-brightness-display command instead.
+menu root
+menu apps
+menu capture
+menu toggle
+menu hardware
+menu system
+menu background
+menu theme
+menu share
+menu reminder-set
+menu learn.keybindings
+panel eshos.clipboard
+panel eshos.emojis
+panel eshos.audio
+panel eshos.bluetooth
+panel eshos.monitor
+panel eshos.clock
+panel eshos.elsewhen
+panel eshos.network
+panel eshos.power
+panel eshos.agents
+audio raise
+audio lower
+audio mute-toggle
+brightness raise
+brightness lower
+ipc media.playPause
+ipc media.next
+ipc media.previous
+ipc notifications.act
+ipc notifications.dismissOne
+ipc notifications.dismissAll
+ipc notifications.invokeLast
+ipc notifications.keyboard
+ipc notifications.showHistory
+ipc notifications.toggleDnd
+ipc eshos.dock.apps
+panelAt right:1
+panelAt right:2
+panelAt right:3
+panelAt right:4
+panelAt right:5
+panelAt right:6
+panelAt right:7
+panelAt right:8
+panelAt right:9

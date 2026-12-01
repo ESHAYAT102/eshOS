@@ -1,0 +1,68 @@
+#!/bin/bash
+
+# eshos:summary=Set the default editor used by eshos-launch-editor
+# eshos:args=[code|cursor|zed|sublime_text|helix|vim|emacs|nvim]
+# eshos:examples=eshos default editor | eshos default editor zed | eshos default editor helix
+
+installing=false
+if [[ ${1:-} == "--install" ]]; then
+  installing=true
+  shift
+fi
+
+editor_file="$HOME/.local/state/eshos/defaults/editor"
+
+if (($# == 0)); then
+  if [[ -f $editor_file ]]; then
+    read -r editor <"$editor_file"
+  fi
+
+  # sublime-text-4 ships `subl`; older defaults stored `sublime_text`.
+  [[ $editor == sublime_text ]] && editor=subl
+
+  echo "${editor:-nvim}"
+  exit 0
+fi
+
+case "$1" in
+code) selection="code"; editor="code"; name="VSCode"; glyph= ;;
+cursor) selection="cursor"; editor="cursor"; name="Cursor"; glyph= ;;
+zed | zeditor) selection="zed"; editor="zeditor"; name="Zed"; glyph= ;;
+sublime_text | subl) selection="sublime_text"; editor="subl"; name="Sublime Text"; glyph= ;;
+helix) selection="helix"; editor="helix"; name="Helix"; glyph= ;;
+vim) selection="vim"; editor="vim"; name="Vim"; glyph= ;;
+emacs) selection="emacs"; editor="emacs"; name="Emacs"; glyph= ;;
+nvim) selection="nvim"; editor="nvim"; name="Neovim"; glyph= ;;
+*)
+  echo "Usage: eshos-default-editor <code|cursor|zed|sublime_text|helix|vim|emacs|nvim>"
+  exit 1
+  ;;
+esac
+
+if eshos-cmd-missing "$editor"; then
+  if [[ $installing == "false" ]]; then
+    exec eshos-launch-floating-terminal-with-presentation eshos-default-editor --install "$selection"
+  else
+    case "$selection" in
+    code) eshos-install-editor-vscode ;;
+    cursor) echo "Installing $name..."; eshos-app install cursor-bin ;;
+    zed) eshos-install-editor-zed ;;
+    sublime_text) echo "Installing $name..."; eshos-app install sublime-text-4 ;;
+    helix) eshos-install-editor-helix ;;
+    vim) echo "Installing $name..."; eshos-pkg-add vim ;;
+    emacs) eshos-install-editor-emacs ;;
+    nvim) echo "Installing $name..."; eshos-pkg-add neovim ;;
+    esac || exit 1
+  fi
+fi
+
+mkdir -p "$(dirname "$editor_file")"
+printf '%s\n' "$editor" >"$editor_file"
+
+# Files and other apps open a text file with what mimeapps.list names for
+# its type, not eshOS's own default. Point every text type at the editor
+# handler, which opens the editor recorded above, so the choice made here is
+# the one every app follows.
+eshos-cmd-editor-mimetypes
+
+eshos-notification-send -g $glyph "$(eshos-i18n default.editorSet "$name")"

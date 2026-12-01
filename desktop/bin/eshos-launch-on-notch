@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# eshos:summary=Run a command on the notch, or in a terminal window without it
+# eshos:args=<command...>
+
+source "$ESHOS_PATH/default/notch-bin/notch-lib.sh"
+
+cmd="$*"
+inside && exec bash -c "$cmd"
+eshos-notch "$cmd" ||
+  exec setsid uwsm-app -- xdg-terminal-exec --app-id=org.eshos.terminal --title=eshOS -e bash -c "$cmd"

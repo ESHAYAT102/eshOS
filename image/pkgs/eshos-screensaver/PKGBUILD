@@ -1,0 +1,31 @@
+# eshOS's screensaver: a fork of omarchy-screensaver (MIT, (c) Tobias Lütke,
+# licence kept) that draws the branding text with ttfx's effects.
+pkgname=eshos-screensaver
+pkgver=1.3.1
+pkgrel=1
+pkgdesc="Screensaver that animates the branding text on every display"
+arch=(x86_64)
+url="https://github.com/omacom/omarchy-screensaver"
+license=(MIT)
+depends=(gcc-libs glibc libxkbcommon fontconfig)
+makedepends=(cargo git pkgconf libxkbcommon)
+source=("screensaver::git+$url.git#commit=b3026b63999908bf424eae62194aa95df5e4d24c" logo.txt)
+sha256sums=(SKIP SKIP)
+
+prepare() {
+  cd screensaver
+  grep -rlIi omarchy Cargo.toml Cargo.lock src tests benches | xargs sed -i \
+    's/omarchy-launch-screensaver/eshos-screensaver/g; s/omarchy_launch_screensaver/eshos_screensaver/g; s/org\.omarchy/org.eshos/g; s/Omarchy/eshOS/g; s/omarchy/eshos/g'
+  cp "$srcdir/logo.txt" assets/screensaver.txt
+}
+
+build() {
+  cd screensaver
+  CARGO_HOME="$srcdir/cargo" cargo build --release
+}
+
+package() {
+  cd screensaver
+  install -Dm755 target/release/eshos-screensaver "$pkgdir/usr/lib/$pkgname/$pkgname"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

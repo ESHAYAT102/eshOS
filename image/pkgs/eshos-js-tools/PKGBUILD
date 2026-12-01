@@ -1,0 +1,50 @@
+# The JavaScript command-line tools, run by Bun. Versions are pinned by
+# bun.lock; to update, change package.json, run `bun install --lockfile-only`
+# here and read what changed.
+pkgname=eshos-js-tools
+pkgver=1
+pkgrel=2
+pkgdesc="git-open, port-whisperer, localterm, moonify, milo and yoinks"
+arch=(x86_64)
+url="https://bun.sh"
+license=(custom)
+depends=(bun git xdg-utils)
+# localterm's terminal library compiles as it installs.
+makedepends=(bun python base-devel nodejs node-gyp)
+options=(!strip !debug)
+source=(package.json bun.lock)
+sha256sums=(SKIP SKIP)
+
+# Here rather than in package(): under fakeroot, Bun finds no folder it owns.
+build() {
+  install -Dm644 -t "$srcdir/lib" package.json bun.lock
+  cd "$srcdir/lib"
+  HOME="$srcdir/home" BUN_INSTALL_CACHE_DIR="$srcdir/bun-cache" bun install --frozen-lockfile --production
+  # Compiled parts for other systems, and what compiling left behind.
+  find node_modules -depth -type d \( -name 'darwin-*' -o -name 'win32-*' \) -path '*/prebuilds/*' -exec rm -rf {} +
+  find node_modules/node-pty/build -type f ! -name '*.node' -delete
+  # Nor files that name the build machine's folders.
+  grep -rIl "$srcdir" node_modules | tee /dev/stderr | xargs -r -d '\n' rm -f
+  test -f node_modules/node-pty/build/Release/pty.node
+}
+
+package() {
+  local lib=$pkgdir/usr/lib/$pkgname name target
+  install -d "${lib%/*}"
+  cp -a "$srcdir/lib" "$lib"
+  install -d "$pkgdir/usr/bin"
+  # command : file inside node_modules
+  for name in git-open:git-open/git-open \
+    ports:port-whisperer/src/index.js whoisonport:port-whisperer/src/index.js \
+    localterm:localterm/bin/localterm.mjs yoinks:yoinks/dist/cli.js \
+    milo:@esyt/milo/src/index.tsx moonify:@esyt/moonify/bin/moonify.ts; do
+    target=${name#*:} name=${name%%:*}
+    [[ -f $lib/node_modules/$target ]] || { echo "$target is missing" >&2; return 1; }
+    if [[ $name == git-open ]]; then
+      ln -s "/usr/lib/$pkgname/node_modules/$target" "$pkgdir/usr/bin/$name"
+    else
+      printf '#!/bin/sh\nexec bun --bun /usr/lib/%s/node_modules/%s "$@"\n' "$pkgname" "$target" >"$pkgdir/usr/bin/$name"
+      chmod 755 "$pkgdir/usr/bin/$name"
+    fi
+  done
+}

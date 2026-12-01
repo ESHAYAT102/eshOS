@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# eshos:summary=Fire confetti on every display
+
+eshos-shell esh.confetti fire >/dev/null 2>&1 || true

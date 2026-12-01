@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# eshos:summary=Take a screenshot
+# eshos:group=capture
+# eshos:args=[smart|region|windows|fullscreen|scroll] [copy|save]
+# eshos:examples=eshos screenshot | eshos capture screenshot region
+# eshos:aliases=eshos screenshot
+
+if [[ -n ${ESHOS_SCREENSHOT_DIR:-} && -z ${OMASNAP_SCREENSHOT_DIR:-} ]]; then
+  export OMASNAP_SCREENSHOT_DIR="$ESHOS_SCREENSHOT_DIR"
+fi
+
+# --notify announces saved shots with Open and Edit buttons instead of a
+# preview. Omasnap reads that toast's text from this catalog itself:
+#   eshos-i18n capture.screenshotSaved, eshos-i18n capture.screenshotSavedCopied,
+#   eshos-i18n capture.screenshotOpen, eshos-i18n capture.screenshotEdit
+omasnap_args=(--notify)
+for arg in "$@"; do
+  case "$arg" in
+    copy) omasnap_args+=(--copy) ;;
+    save) omasnap_args+=(--save) ;;
+    slurp) ;;
+    *) omasnap_args+=("$arg") ;;
+  esac
+done
+
+exec omasnap "${omasnap_args[@]}"

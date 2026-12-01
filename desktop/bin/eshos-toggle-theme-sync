@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# eshos:summary=Toggle mirroring theme changes to and from your herdr machines
+
+eshos-toggle herdr-theme-sync
+
+if eshos-toggle-enabled herdr-theme-sync; then
+  eshos-notification-send -g 󰸌 "$(eshos-i18n themeSync.enabled)"
+else
+  eshos-notification-send -g 󰸌 "$(eshos-i18n themeSync.disabled)"
+fi

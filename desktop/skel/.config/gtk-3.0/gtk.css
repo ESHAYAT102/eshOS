@@ -1,0 +1,4 @@
+/* Mauve in place of the blue accent. */
+@define-color theme_selected_bg_color #cba6f7;
+@define-color theme_selected_fg_color #1e1e2e;
+*:selected { background-color: #cba6f7; color: #1e1e2e; }

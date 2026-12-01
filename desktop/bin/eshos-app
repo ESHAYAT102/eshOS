@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# eshos:summary=Install or remove packages, from Arch's repositories or else the AUR
+# eshos:args=<install|remove> <package>...
+
+set -e
+action=${1:?Usage: eshos-app <install|remove> <package>...}
+shift
+
+case $action in
+  install)
+    repo=() aur=()
+    for package in "$@"; do
+      if pacman -Si -- "$package" &>/dev/null; then repo+=("$package"); else aur+=("$package"); fi
+    done
+    (( ${#repo[@]} == 0 )) || eshos-pkg-add "${repo[@]}"
+    if (( ${#aur[@]} )); then
+      eshos-aur-helper
+      eshos-pkg-aur-add "${aur[@]}"
+    fi
+    ;;
+  remove) eshos-pkg-drop "$@" ;;
+  *)
+    echo "Usage: eshos-app <install|remove> <package>..." >&2
+    exit 1
+    ;;
+esac

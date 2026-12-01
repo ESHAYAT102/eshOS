@@ -1,0 +1,2 @@
+-- Programs of your own to start with the session, for example:
+-- o.launch_on_start("localsend --hidden")

@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# eshos:summary=Wake displays and restore brightness after idle
+# eshos:group=system
+# eshos:name=wake
+# eshos:examples=eshos system wake
+
+eshos-brightness-display on
+eshos-brightness-keyboard restore
+eshos-hyprland-monitor-clamshell >/dev/null 2>&1 || true

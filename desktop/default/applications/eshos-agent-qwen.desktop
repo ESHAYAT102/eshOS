@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=Qwen Code
+Comment=Start Qwen Code in a terminal
+Exec=eshos-agent --agent qwen --app-id=org.eshos.qwen
+Icon=eshos-agent-qwen
+StartupWMClass=org.eshos.qwen
+Terminal=false
+Type=Application
+Categories=Development;
+X-eshOS-Dock-Click=new

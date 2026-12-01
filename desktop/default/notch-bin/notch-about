@@ -1,0 +1,68 @@
+#!/usr/bin/python3
+"""About, as a card on the island: what fastfetch knows about this machine."""
+import json
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+sys.dont_write_bytecode = True
+import notch_ui  # noqa: E402
+
+MODULES = "os:host:kernel:uptime:packages:wm:cpu:gpu:memory:swap:disk:battery"
+
+
+def size(count):
+    return f"{count / 1024 ** 3:.1f} GiB"
+
+
+def rows(report):
+    out = []
+    for entry in report:
+        kind, result = entry.get("type"), entry.get("result")
+        if not result:
+            continue
+        if kind == "OS":
+            out.append(["System", result.get("prettyName") or result.get("name", "")])
+        elif kind == "Host":
+            out.append(["Computer", result.get("name", "")])
+        elif kind == "Kernel":
+            out.append(["Kernel", result.get("release", "")])
+        elif kind == "Uptime":
+            minutes = result.get("uptime", 0) // 60000
+            days, hours, minutes = minutes // 1440, minutes % 1440 // 60, minutes % 60
+            parts = [f"{days} d" if days else "", f"{hours} h" if hours else "", f"{minutes} min"]
+            out.append(["Up for", " ".join(p for p in parts if p)])
+        elif kind == "Packages":
+            named = [f"{result[k]} {label}" for k, label in (("pacman", "pacman"), ("flatpakSystem", "flatpak")) if result.get(k)]
+            out.append(["Packages", ", ".join(named) or str(result.get("all", ""))])
+        elif kind == "WM":
+            out.append(["Compositor", f"{result.get('prettyName', '')} {result.get('version', '')}".strip()])
+        elif kind == "CPU":
+            out.append(["Processor", result.get("cpu", "")])
+        elif kind == "GPU":
+            out.append(["Graphics", ", ".join(g.get("name", "") for g in result)])
+        elif kind in ("Memory", "Swap"):
+            used = result.get("used", 0) if isinstance(result, dict) else sum(s.get("used", 0) for s in result)
+            total = result.get("total", 0) if isinstance(result, dict) else sum(s.get("total", 0) for s in result)
+            if total:
+                out.append([kind, f"{size(used)} of {size(total)}", used / total])
+        elif kind == "Disk":
+            for disk in result:
+                if disk.get("mountpoint") == "/":
+                    space = disk.get("bytes", {})
+                    if space.get("total"):
+                        used = space["total"] - space.get("free", 0)
+                        out.append(["Disk", f"{size(used)} of {size(space['total'])}", used / space["total"]])
+        elif kind == "Battery":
+            for battery in result:
+                level = battery.get("capacity", 0)
+                out.append(["Battery", f"{level:.0f}%"])
+    return [row for row in out if row[1]]
+
+
+done = subprocess.run(["fastfetch", "-c", "none", "--structure", MODULES, "--format", "json"],
+                      capture_output=True, text=True, timeout=20)
+facts = rows(json.loads(done.stdout))
+if notch_ui.ask({"type": "info", "heading": "", "rows": facts}) is None:
+    sys.exit(75)

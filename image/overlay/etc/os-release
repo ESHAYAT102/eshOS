@@ -1,0 +1,7 @@
+NAME="eshOS"
+PRETTY_NAME="eshOS"
+ID=eshos
+ID_LIKE=arch
+BUILD_ID=rolling
+ANSI_COLOR="38;2;203;166;247"
+LOGO=archlinux-logo

@@ -1,0 +1,6 @@
+#!/bin/bash
+# eshos:summary=Launch the clipboard manager
+# eshos:group=menu
+# eshos:examples=eshos menu clipboard
+
+eshos-shell shell toggle eshos.clipboard

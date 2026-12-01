@@ -1,0 +1,4 @@
+%wheel ALL=(ALL:ALL) ALL
+# No lecture on first use, and ten tries before giving up.
+Defaults !lecture
+Defaults passwd_tries=10

@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# eshos:summary=Compatibility wrapper for eshos-migrate-notify.
+# eshos:hidden=true
+
+exec eshos-migrate-notify "$@"

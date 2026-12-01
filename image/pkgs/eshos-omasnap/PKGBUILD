@@ -1,0 +1,36 @@
+# omasnap (MIT, github.com/tobi/omasnap), built to follow eshOS's theme,
+# notifications and wording.
+pkgname=eshos-omasnap
+pkgver=1.26.3
+pkgrel=1
+pkgdesc="Screenshot and annotation overlay for Hyprland"
+arch=(x86_64)
+url="https://github.com/tobi/omasnap"
+license=(MIT)
+depends=(glibc hyprland layer-shell-qt libdeflate qt6-base tesseract tesseract-data-eng wayland wl-clipboard xdg-utils)
+makedepends=(cmake git pkgconf wayland-protocols)
+provides=(omasnap)
+conflicts=(omasnap omasnap-bin)
+source=("omasnap::git+$url.git#commit=c382a92a65462b8487f534ac5f6a21bc42cad078")
+sha256sums=(SKIP)
+
+prepare() {
+  cd omasnap
+  grep -rlIiE 'omarchy' src tests | xargs sed -i 's/OMARCHY/ESHOS/g; s/Omarchy/eshOS/g; s/omarchy/eshos/g; s/omarchyText/eshosText/g'
+}
+
+build() {
+  cmake -S omasnap -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+    -DBUILD_TESTING=OFF -DOMASNAP_VERSION=$pkgver
+  cmake --build build --target omasnap
+}
+
+package() {
+  install -Dm755 build/omasnap "$pkgdir/usr/bin/omasnap"
+  install -Dm644 -t "$pkgdir/usr/share/applications" omasnap/omasnap.desktop
+  install -Dm644 omasnap/omasnap.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/omasnap.svg"
+  install -Dm644 omasnap/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  find omasnap/assets -iname '*OFL*' -o -iname '*ISC*' | while read -r licence; do
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" "$licence"
+  done
+}

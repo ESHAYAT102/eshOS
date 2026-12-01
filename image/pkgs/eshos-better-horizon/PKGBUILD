@@ -1,0 +1,35 @@
+# Better Horizon installs into a home folder, so the package carries its
+# checksummed archive and installer; the first login installs it, offline.
+pkgname=eshos-better-horizon
+pkgver=0.2.27
+pkgrel=1
+pkgdesc="Better Horizon launcher, ready to install for the user"
+arch=(x86_64)
+url="https://gitlab.com/eshayat/better-horizon"
+license=(custom)
+depends=(python libxcb libxkbcommon libxkbcommon-x11 vulkan-icd-loader wayland alsa-lib)
+makedepends=(git curl python)
+options=(!strip !debug)
+source=("better-horizon::git+$url.git#commit=72bae3e9a27808e896d24d2f97e0688a55452b6f")
+sha256sums=(SKIP)
+
+prepare() {
+  python - "$srcdir/better-horizon" <<'PY'
+import hashlib, json, pathlib, re, sys, urllib.request
+repo = pathlib.Path(sys.argv[1])
+manifest = json.loads((repo / "packaging/release.json").read_text())
+base = re.search(r"^url='(https://gitlab\.com/api/[^']+/)'", (repo / "install.sh").read_text(), re.M).group(1)
+names = [manifest["archive"] + f".part{i:03d}" for i in range(manifest.get("parts", 0))] or [manifest["archive"]]
+data = b"".join(urllib.request.urlopen(base + name, timeout=120).read() for name in names)
+if hashlib.sha256(data).hexdigest() != manifest["sha256"]:
+    sys.exit("Better Horizon: the archive does not match its checksum")
+pathlib.Path("archive.tar.gz").write_bytes(data)
+PY
+}
+
+package() {
+  local share=$pkgdir/usr/share/$pkgname
+  install -Dm644 archive.tar.gz "$share/archive.tar.gz"
+  install -Dm644 better-horizon/packaging/release.json "$share/release.json"
+  install -Dm755 better-horizon/install.sh "$share/install.sh"
+}

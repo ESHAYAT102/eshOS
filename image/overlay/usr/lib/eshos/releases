@@ -1,0 +1,94 @@
+#!/usr/bin/python3 -I
+"""Run the eshOS release scripts this machine has not run yet.
+
+The release list is a text file of version numbers, one per line, oldest first.
+Beside it, each version has a script of the same name: 1.1.sh.
+A line "# important: 1.1" marks that release as important. It is a comment, so
+machines from before the mark read the list as usual.
+"""
+import fcntl
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+CONFIG = Path("/etc/eshos")
+STATE = Path("/var/lib/eshos")
+
+
+def download(url, dest):
+    """Fetches the whole file. False when there is nothing at the address."""
+    done = subprocess.run(["/usr/bin/curl", "--disable", "--fail", "--silent", "--show-error",
+                           "--location", "--proto", "=https", "--proto-redir", "=https",
+                           "--connect-timeout", "6", "--max-time", "30",
+                           "--write-out", "%{http_code}", "--output", dest, "--", url],
+                          capture_output=True, text=True)
+    if done.returncode == 0:
+        return True
+    if done.stdout == "404":
+        return False
+    raise ValueError(done.stderr.strip() or "Could not download " + url)
+
+
+def number(version):
+    if not re.fullmatch(r"[1-9][0-9]*\.(0|[1-9][0-9]*)", version):
+        raise ValueError("Not a version number: " + version[:40])
+    return tuple(map(int, version.split(".")))
+
+
+def pending(listing, installed):
+    versions = [line.strip() for line in listing.splitlines()]
+    versions = [line for line in versions if line and not line.startswith("#")]
+    numbers = [number(version) for version in versions]
+    if numbers != sorted(set(numbers)):
+        raise ValueError("The release list is not in order")
+    return [version for version, value in zip(versions, numbers) if value > number(installed)]
+
+
+def important(listing):
+    """The versions the list marks as important."""
+    return {line.split(":", 1)[1].strip() for line in listing.splitlines() if line.startswith("# important:")}
+
+
+def update(mode):
+    with tempfile.TemporaryDirectory() as directory:
+        tmp = Path(directory)
+        url = (CONFIG / "update-url").read_text().strip().rstrip("/")
+        installed = (STATE / "version").read_text().strip()
+        listing = tmp / "releases"
+        published = download(url + "/releases", listing)
+        text = listing.read_text() if published else ""
+        versions = pending(text, installed) if published else []
+        if mode == "check":
+            marked = important(text)
+            print(json.dumps([dict(name="eshOS", old=old, new=new, source="eshOS", important=new in marked)
+                              for old, new in zip([installed] + versions, versions)]))
+            return
+        if not published:
+            print("No eshOS releases have been published yet.")
+            return
+        for version in versions:
+            script = tmp / (version + ".sh")
+            if not download(url + "/" + script.name, script):
+                raise ValueError(script.name + " is missing from the release server")
+            print(f"Applying eshOS {version}", flush=True)
+            subprocess.run(["/usr/bin/bash", "-e", script], cwd=tmp, check=True)
+            next_version = STATE / "version.next"
+            next_version.write_text(version + "\n")
+            next_version.replace(STATE / "version")
+        print("eshOS is up to date.")
+
+
+if __name__ == "__main__":
+    try:
+        mode, = sys.argv[1:]
+        if mode == "apply":
+            lock = (STATE / "update.lock").open("a")
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        elif mode != "check":
+            raise ValueError("Use check or apply")
+        update(mode)
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        sys.exit(f"eshOS update failed: {error}")

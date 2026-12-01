@@ -1,0 +1,17 @@
+# AUR packages preinstalled in eshOS: name, and the recipe commit that was
+# reviewed. A newer recipe is only used after reading it and updating the line.
+zen-browser-bin 5c3a0873b226dbeff1d3603a0e646c4fddef8bf9
+sonora-bin 93fa5d5fdaae7ffe3ccf0128052b75e41a50e680
+stormy 18ebd8bc6e1b27e8ac7f84ac92f138e8058a2560
+tty-clock 70ac99fa32937cc246bf855092422344b9bfc924
+tensaku-bin e6320b9570c6b9a5b778dcb807bb6987f6cdca6d
+disktree-bin 38bc398620e8db303b41d0719e8f97ee291cd075
+zapfast-bin 2e30a1b20024a5046bf034855bfa5c05f1ce770d
+charm-pop-bin b2697c1676fb2a16b9dee7b06c6e5d1474bc69e6
+vicinae-bin c4cb025a2e401193066c6d79422332bfd3c288be
+yay-bin a2812a593d4017a657bbedf98761db78072b5e4c
+oh-my-zsh-git 50fe45bdbabde780699a34c15b7198c6ff7732fd
+hyprland-preview-share-picker-git 1aa950bd957e2e4f8e722fce93c15338fef2fc9a
+ttf-ia-writer e9aa94080338d7a7f83a561ce64bf30ab4fb24e4
+ttf-rubik-vf df5b264003f0d39ba75f42970074ff2465ed527c
+qtengine d919e0e678a05e6379782628b93db15a3b09e220

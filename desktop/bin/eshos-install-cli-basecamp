@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# eshos:summary=Install the Basecamp CLI and set it up
+# eshos:requires-sudo=true
+
+set -euo pipefail
+
+eshos-pkg-add-curated basecamp-cli
+
+# Signs in and connects the coding agents it finds.
+basecamp setup

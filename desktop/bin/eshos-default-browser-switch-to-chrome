@@ -1,0 +1,52 @@
+#!/bin/bash
+
+# eshos:summary=Move from Chromium to Google Chrome as the default browser
+# eshos:args=[--offer]
+# eshos:hidden=true
+
+set -e
+
+# Sticky, so the offer stays on screen, across restarts and reboots, until it
+# is taken up or closed. Any button closes the card, so Don't Switch runs nothing.
+if [[ ${1:-} == "--offer" ]]; then
+  eshos-notification-wait || exit 1
+  exec eshos-notification-send --sticky -g 󰊯 "$(eshos-i18n default.chromeOffer)" "$(eshos-i18n default.chromeOfferBody)" \
+    --action "$(eshos-i18n default.chromeOfferSwitch)" eshos-default-browser-switch-to-chrome \
+    --action "$(eshos-i18n default.chromeOfferDismiss)" true
+fi
+
+# Installs from before Chrome became the default rarely have it, and installing
+# it needs a password, so the whole switch runs where one can be entered.
+if [[ ! -t 0 ]]; then
+  exec eshos-launch-floating-terminal-with-presentation eshos-default-browser-switch-to-chrome
+fi
+
+# The offer arrives during the update that brings it, so the switch waits for
+# that update to finish before installing anything or closing Chromium.
+lock="${XDG_RUNTIME_DIR:-/tmp/eshos-$EUID}/eshos-update.lock"
+if [[ -f $lock ]] && ! flock -n "$lock" true; then
+  echo "Waiting for the update to finish..."
+  flock "$lock" true
+fi
+
+# Chrome is installed and the default before Chromium closes, so a failed
+# install leaves the browser that was running alone.
+eshos-default-browser --install chrome
+
+# SIGTERM is Chromium's own clean shutdown, which saves the session.
+if pkill -x chromium; then
+  for _ in {1..50}; do
+    pgrep -x chromium >/dev/null || break
+    sleep 0.2
+  done
+fi
+
+mapfile -t pinned < <(eshos-dock pinned)
+for i in "${!pinned[@]}"; do
+  if [[ ${pinned[i]} == "chromium" ]]; then
+    pinned[i]=google-chrome
+    eshos-dock pinned "${pinned[@]}" >/dev/null
+  fi
+done
+
+eshos-launch-browser

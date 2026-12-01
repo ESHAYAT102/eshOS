@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# eshos:summary=Edit, set, or reset screensaver branding
+# eshos:group=branding
+# eshos:name=screensaver
+# eshos:args=<image|text|reset>
+# eshos:examples=eshos branding screensaver image | eshos branding screensaver text | eshos branding screensaver reset
+
+set -euo pipefail
+
+case "${1:-}" in
+image)
+  image=$(eshos-file-select --title "$(eshos-i18n branding.pickScreensaverImage)" --extensions "png svg")
+  if eshos-transcode-ascii "$image" ~/.config/eshos/branding/screensaver.txt; then
+    eshos-launch-screensaver force >/dev/null 2>&1
+  fi
+  ;;
+text)
+  eshos-launch-editor ~/.config/eshos/branding/screensaver.txt >/dev/null 2>&1 && eshos-launch-screensaver force >/dev/null 2>&1
+  ;;
+reset)
+  cp "$ESHOS_PATH/logo.txt" ~/.config/eshos/branding/screensaver.txt && eshos-launch-screensaver force >/dev/null 2>&1
+  ;;
+*)
+  echo "Usage: eshos-branding-screensaver <image|text|reset>" >&2
+  exit 1
+  ;;
+esac

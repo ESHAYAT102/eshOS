@@ -1,0 +1,43 @@
+#!/bin/bash
+
+# eshos:summary=Toggle animations, blur and shadows, which are slow without a GPU
+# eshos:args=[toggle|on|off]
+# eshos:examples=eshos toggle animations | eshos toggle animations off | eshos toggle animations on
+
+case ${1:-toggle} in
+toggle)
+  if eshos-hyprland-animations-off; then
+    animations=on
+  else
+    animations=off
+  fi
+  ;;
+on | off) animations=$1 ;;
+*)
+  echo "Usage: eshos-toggle-animations [toggle|on|off]" >&2
+  exit 1
+  ;;
+esac
+
+# A session that renders on the CPU turns animations off by itself
+# (default/hypr/software-rendering.lua). Turning them on there is remembered for
+# later sessions too, and has to be in place before the toggle reloads Hyprland.
+without_gpu="$HOME/.local/state/eshos/toggles/animations-without-gpu"
+
+# The flag records animations being off, so on and off swap on the way through.
+if [[ $animations == "on" ]]; then
+  if [[ -e $XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/eshos-software-rendering ]]; then
+    mkdir -p "${without_gpu%/*}"
+    touch "$without_gpu"
+  fi
+  eshos-hyprland-toggle no-animations off
+else
+  rm -f "$without_gpu"
+  eshos-hyprland-toggle no-animations on
+fi
+
+if eshos-hyprland-animations-off; then
+  eshos-notification-send -g 󰗘 "$(eshos-i18n animations.disabled)"
+else
+  eshos-notification-send -g 󰗘 "$(eshos-i18n animations.enabled)"
+fi

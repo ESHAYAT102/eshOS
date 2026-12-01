@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# eshos:summary=Reset shell.json to eshOS defaults
+# eshos:examples=eshos refresh shell
+
+set -euo pipefail
+
+eshos-refresh-config eshos/shell.json
+eshos-bar defaults
+
+eshos-restart-shell

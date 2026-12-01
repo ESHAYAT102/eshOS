@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# eshos:summary=Update the active eshOS dev checkout
+
+set -euo pipefail
+
+[[ $ESHOS_PATH != "/usr/share/eshos" ]] || exit 0
+
+if ! git -C "$ESHOS_PATH" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "Error: ESHOS_PATH is not a git checkout: $ESHOS_PATH" >&2
+  exit 1
+fi
+
+upstream=$(git -C "$ESHOS_PATH" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
+if [[ -z $upstream ]]; then
+  echo -e "\e[33m\n$(eshos-i18n update.devCheckoutSkipped)\e[0m"
+  exit 0
+fi
+
+echo -e "\e[32m\n$(eshos-i18n update.devCheckout)\e[0m"
+# A filtered fetch makes a full clone blobless once; git saves the filter, so
+# pulls then only fetch the file contents the new checkout needs.
+remote=$(git -C "$ESHOS_PATH" for-each-ref --format='%(upstream:remotename)' "$(git -C "$ESHOS_PATH" symbolic-ref -q HEAD)")
+if git -C "$ESHOS_PATH" config "remote.$remote.url" >/dev/null && ! git -C "$ESHOS_PATH" config "remote.$remote.promisor" >/dev/null; then
+  git -C "$ESHOS_PATH" fetch --filter=blob:none "$remote"
+fi
+git -C "$ESHOS_PATH" pull --ff-only

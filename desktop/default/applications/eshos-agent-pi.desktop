@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=Pi
+Comment=Start Pi in a terminal
+Exec=eshos-agent --agent pi --app-id=org.eshos.pi
+Icon=eshos-agent-pi
+StartupWMClass=org.eshos.pi
+Terminal=false
+Type=Application
+Categories=Development;
+X-eshOS-Dock-Click=new

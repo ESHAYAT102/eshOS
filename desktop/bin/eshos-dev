@@ -1,0 +1,56 @@
+#!/bin/bash
+
+# eshos:summary=Install or remove a programming language's tools, from packages
+# eshos:args=<install|remove> <rails|node|bun|deno|go|php|laravel|symfony|python|elixir|phoenix|zig|rust|java|dotnet|ocaml|clojure|scala>
+
+set -e
+usage="Usage: eshos-dev <install|remove> <name>"
+action=${1:?$usage} name=${2:?$usage}
+
+case $name in
+  rails) packages=(ruby base-devel libyaml) ;;
+  node) packages=(nodejs npm) ;;
+  bun | deno | go | elixir) packages=("$name") ;;
+  python) packages=(python-pip python-virtualenv) ;;
+  php) packages=(php composer) ;;
+  laravel) packages=(php composer) ;;
+  symfony) packages=(symfony-cli) ;;
+  phoenix) packages=(elixir) ;;
+  zig) packages=(zig zls) ;;
+  rust) packages=(rustup) ;;
+  java) packages=(jdk-openjdk) ;;
+  dotnet) packages=(dotnet-sdk) ;;
+  ocaml) packages=(ocaml opam) ;;
+  clojure) packages=(clojure rlwrap) ;;
+  scala) packages=(scala-cli) ;;
+  *)
+    echo "$usage" >&2
+    exit 1
+    ;;
+esac
+
+case $action in
+  install)
+    eshos-app install "${packages[@]}"
+    case $name in
+      rails) gem install --no-document rails ;;
+      laravel) composer global require laravel/installer ;;
+      phoenix) mix archive.install --force hex phx_new ;;
+      rust) rustup default stable ;;
+    esac
+    ;;
+  remove)
+    # What other languages share stays installed.
+    case $name in
+      rails) gem uninstall --all --executables rails railties 2>/dev/null || true; eshos-app remove ruby ;;
+      laravel) composer global remove laravel/installer ;;
+      phoenix) mix archive.uninstall --force phx_new ;;
+      php) eshos-app remove php composer ;;
+      *) eshos-app remove "${packages[@]}" ;;
+    esac
+    ;;
+  *)
+    echo "$usage" >&2
+    exit 1
+    ;;
+esac

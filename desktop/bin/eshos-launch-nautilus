@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# eshos:summary=Launch Files (the old name, kept for personal bindings)
+# eshos:hidden=true
+
+exec eshos-launch-files "$@"

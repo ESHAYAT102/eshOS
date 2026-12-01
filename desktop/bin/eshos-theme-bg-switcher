@@ -1,0 +1,36 @@
+#!/bin/bash
+
+# eshos:summary=Open the eshOS background switcher
+# eshos:group=theme
+# eshos:name=bg-switcher
+# eshos:aliases=eshos background
+
+print_rows=false
+if [[ ${1:-} == "--print-rows" ]]; then
+  print_rows=true
+  shift
+fi
+
+theme_name=$(cat "$HOME/.local/state/eshos/current/theme.name" 2>/dev/null)
+current_background=$(readlink -f "$HOME/.local/state/eshos/current/background" 2>/dev/null)
+
+if [[ $print_rows == "true" ]]; then
+  exec eshos-menu-images \
+    --lazy-thumbnails \
+    --print-rows \
+    --selected "$current_background" \
+    "$HOME/.local/state/eshos/current/theme/backgrounds" \
+    "$HOME/.config/eshos/backgrounds/$theme_name"
+else
+  eshos-menu-images \
+    --selected "$current_background" \
+    "$HOME/.local/state/eshos/current/theme/backgrounds" \
+    "$HOME/.config/eshos/backgrounds/$theme_name"
+  status=$?
+
+  if (( status == 3 )); then
+    eshos-notification-send "$(eshos-i18n theme.noBackground)" -t 2000
+  fi
+
+  exit "$status"
+fi

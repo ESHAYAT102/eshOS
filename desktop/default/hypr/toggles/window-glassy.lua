@@ -1,0 +1,15 @@
+-- Frosted glass from the glassy Starship (#14726): whatever is behind a
+-- see-through window or shell surface is blurred. eshos-theme-set-glass has
+-- the terminals and GTK apps that must ask for that blur do so.
+require("default.hypr.glass")()
+
+-- Every window fades as a whole, since most apps draw their backgrounds solid.
+-- GTK apps, such as Nautilus, get their blur from the backdrop-filter Glassy
+-- adds to the user's gtk.css. Floating workspaces leave their opacity to this.
+o.window(".*", { opacity = "0.75 0.75" })
+
+hl.layer_rule({
+  match = { namespace = "^(eshos-bar|eshos-menu|eshos-notifications|eshos-osd|eshos-polkit|eshos-reminders|eshos-clipboard|eshos-emojis|eshos-image-selector|eshos-keyboard-panel|eshos-network-qr)$" },
+  blur = true,
+  ignore_alpha = 0.3,
+})

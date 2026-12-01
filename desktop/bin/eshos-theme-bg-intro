@@ -1,0 +1,34 @@
+#!/bin/bash
+
+# eshos:summary=Enable or disable background intros
+# eshos:args=<enable|disable|toggle|status>
+# eshos:examples=eshos theme bg intro toggle | eshos theme bg intro disable
+
+set -euo pipefail
+
+toggle="$HOME/.local/state/eshos/toggles/background-intros-off"
+case ${1:-} in
+  enable)
+    rm -f "$toggle"
+    eshos-notification-send "$(eshos-i18n theme.backgroundIntros)" "$(eshos-i18n common.enabled)"
+    ;;
+  disable)
+    mkdir -p "$(dirname "$toggle")"
+    touch "$toggle"
+    eshos-notification-send "$(eshos-i18n theme.backgroundIntros)" "$(eshos-i18n common.disabled)"
+    ;;
+  toggle)
+    if [[ -f $toggle ]]; then
+      eshos-theme-bg-intro enable
+    else
+      eshos-theme-bg-intro disable
+    fi
+    ;;
+  status)
+    [[ ! -f $toggle ]]
+    ;;
+  *)
+    echo "Usage: eshos-theme-bg-intro <enable|disable|toggle|status>" >&2
+    exit 1
+    ;;
+esac

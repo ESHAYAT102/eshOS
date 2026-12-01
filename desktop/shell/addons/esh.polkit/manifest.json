@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "esh.polkit",
+  "name": "My Polkit Agent",
+  "version": "1.0.0",
+  "author": "eshOS",
+  "description": "Theme-aware authentication dialog for privileged actions.",
+  "eshos": {
+    "capabilities": [
+      "authentication"
+    ],
+    "clonedFrom": "eshos.polkit"
+  },
+  "kinds": [
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "PolkitAgent.qml"
+  }
+}

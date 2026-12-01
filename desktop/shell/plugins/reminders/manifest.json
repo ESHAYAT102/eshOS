@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "eshos.reminders",
+  "name": "Reminders",
+  "version": "1.0.0",
+  "author": "eshOS",
+  "description": "Interactive reminder setup flow",
+  "kinds": [
+    "overlay"
+  ],
+  "entryPoints": {
+    "overlay": "ReminderFlow.qml"
+  }
+}

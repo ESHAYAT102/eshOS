@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# eshos:summary=Set up Glance face unlock for the lock screen and sudo
+# eshos:requires-sudo=true
+
+# The camera screen on the notch asks for the password and does the rest.
+exec eshos-onboarding open face

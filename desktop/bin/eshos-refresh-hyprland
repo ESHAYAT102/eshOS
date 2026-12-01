@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# eshos:summary=Overwrite all the user Hyprland Lua configs in ~/.config/hypr with the eshOS defaults.
+
+eshos-refresh-config hypr/.luarc.json
+eshos-refresh-config hypr/autostart.lua
+eshos-refresh-config hypr/bindings.lua
+eshos-refresh-config hypr/input.lua
+eshos-refresh-config hypr/looknfeel.lua
+eshos-refresh-config hypr/hyprland.lua
+eshos-refresh-config hypr/monitors.lua
+
+mkdir -p ~/.local/state/eshos/toggles/hypr
+cp "$ESHOS_PATH/default/hypr/toggles/flags.lua" ~/.local/state/eshos/toggles/hypr/

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Name=GitHub Copilot
+Comment=Start GitHub Copilot in a terminal
+Exec=eshos-agent --agent copilot --app-id=org.eshos.copilot
+Icon=eshos-agent-copilot
+StartupWMClass=org.eshos.copilot
+Terminal=false
+Type=Application
+Categories=Development;
+X-eshOS-Dock-Click=new

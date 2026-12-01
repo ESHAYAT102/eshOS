@@ -1,0 +1,7 @@
+: "${ESHOS_PATH:=/usr/share/eshos}"
+source "$ESHOS_PATH/default/bash/envs"
+source "$ESHOS_PATH/default/bash/shell"
+source "$ESHOS_PATH/default/bash/aliases"
+source "$ESHOS_PATH/default/bash/functions"
+source "$ESHOS_PATH/default/bash/init"
+[[ $- == *i* ]] && bind -f "$ESHOS_PATH/default/bash/inputrc"

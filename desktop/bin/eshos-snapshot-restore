@@ -1,0 +1,49 @@
+#!/bin/bash
+
+# eshos:summary=Put a snapshot in the place of the system, from the next start
+# eshos:args=<number>
+# eshos:hidden=true
+# eshos:requires-sudo=true
+
+set -euo pipefail
+
+number=${1:?Usage: eshos-snapshot-restore <number>}
+[[ $number =~ ^[0-9]+$ ]] || { echo "Not a snapshot number: $number" >&2; exit 2; }
+(( EUID == 0 )) || exec sudo "$(readlink -f "$0")" "$number"
+
+device=$(findmnt -no SOURCE / | sed 's/\[.*//')
+[[ $(findmnt -no FSTYPE /) == btrfs ]] || { echo "The system is not on btrfs." >&2; exit 1; }
+top=$(mktemp -d /run/eshos-snapshot.XXXXXX)
+cleanup() {
+  mountpoint -q "$top/@/boot" && umount -R "$top/@/boot"
+  mountpoint -q "$top" && umount -R "$top"
+  rmdir "$top"
+}
+trap cleanup EXIT
+mount -o subvolid=5 "$device" "$top"
+source=$top/@snapshots/$number/snapshot
+[[ -d $source/usr ]] || { echo "There is no snapshot $number." >&2; exit 1; }
+
+# The system being replaced is kept, one at a time, in case this was a mistake.
+old=$top/@before-restore
+# --recursive takes the subvolumes made inside it (by systemd or Docker),
+# however deeply they are nested.
+[[ ! -d $old ]] || btrfs subvolume delete --recursive "$old" >/dev/null
+mv "$top/@" "$old"
+if ! btrfs subvolume snapshot "$source" "$top/@" >/dev/null; then
+  mv "$old" "$top/@"
+  echo "The snapshot could not be copied; nothing changed." >&2
+  exit 1
+fi
+
+# The boot partition is not part of snapshots: give it the restored system's
+# kernels, and initramfs images built to match.
+echo "Rebuilding the boot images for snapshot $number..."
+mount --bind /boot "$top/@/boot"
+for tree in "$top"/@/usr/lib/modules/*/; do
+  [[ -f $tree/vmlinuz && -f $tree/pkgbase ]] || continue
+  install -m 644 "$tree/vmlinuz" "$top/@/boot/vmlinuz-$(<"$tree/pkgbase")"
+done
+arch-chroot "$top/@" mkinitcpio -P
+arch-chroot "$top/@" eshos-boot-entries
+echo "Snapshot $number takes over at the next start."

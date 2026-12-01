@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# eshos:summary=Toggle single-window square aspect ratio.
+
+case $(eshos-hyprland-toggle single-window-aspect-ratio) in
+  on) eshos-notification-send -g  "$(eshos-i18n window.squareOn)" ;;
+  off) eshos-notification-send -g  "$(eshos-i18n window.squareOff)" ;;
+esac

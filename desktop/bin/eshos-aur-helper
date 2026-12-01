@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# eshos:summary=Install yay, the AUR helper, if it is missing
+# eshos:hidden=true
+
+set -e
+command -v yay >/dev/null && exit 0
+
+echo "Setting up yay, which installs packages from the AUR..."
+eshos-pkg-add base-devel git
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+git clone --depth 1 https://aur.archlinux.org/yay-bin.git "$work/yay-bin"
+cd "$work/yay-bin"
+makepkg -si --noconfirm

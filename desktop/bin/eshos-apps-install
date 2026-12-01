@@ -1,0 +1,81 @@
+#!/bin/bash
+
+# eshos:summary=Install apps from eshOS's list (default/apps/catalog.json)
+# eshos:args=<app id...>
+# eshos:requires-sudo=true
+
+# Prints "::app <id> installing|done|failed" for the setup screen. One app that
+# fails does not stop the others.
+
+set -u
+
+catalog=${ESHOS_APPS_CATALOG:-$ESHOS_PATH/default/apps/catalog.json}
+ids=("$@")
+(( ${#ids[@]} )) || { echo "Usage: eshos-apps-install <app id...>" >&2; exit 2; }
+
+# field <id> <jq filter on the app>
+field() { jq -r --arg id "$1" ".groups[].apps[] | select(.id == \$id) | $2" "$catalog"; }
+for id in "${ids[@]}"; do
+  [[ -n $(field "$id" .id) ]] || { echo "There is no app called $id." >&2; exit 2; }
+done
+
+# One package job at a time: eshos-update takes the same lock.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/eshos-packages.lock"
+flock -n 9 || { echo "Waiting for the update to finish..."; flock 9; }
+
+sudo -v || exit
+# The password lapses after a few minutes, less than a large install takes.
+while kill -0 $$ 2>/dev/null && /usr/bin/sudo -n -v 2>/dev/null; do
+  sleep 30 </dev/null >/dev/null 2>&1
+done 9>&- &
+trap 'kill $! 2>/dev/null' EXIT
+
+repo=()
+for id in "${ids[@]}"; do
+  echo "::app $id installing"
+  mapfile -t -O "${#repo[@]}" repo < <(field "$id" '.repo[]?')
+done
+
+# The system is brought up to date in the same step: installing newer packages
+# onto an older system would break it.
+echo "=== System packages"
+if ! sudo pacman -Syu --needed --noconfirm "${repo[@]}"; then
+  # One unavailable package fails them all: update, then take them one by one.
+  sudo pacman -Syu --noconfirm && for package in "${repo[@]}"; do
+    sudo pacman -S --needed --noconfirm "$package"
+  done
+fi
+
+failed=0
+for id in "${ids[@]}"; do
+  mapfile -t aur < <(field "$id" '.aur[]?')
+  if (( ${#aur[@]} )); then
+    echo "=== $(field "$id" .name)"
+    yay -S --needed --noconfirm --answerclean None --answerdiff None --answerupgrade None "${aur[@]}"
+  fi
+  mapfile -t wanted < <(field "$id" '(.repo[]?), (.aur[]?)')
+  ok=true
+  pacman -Qq "${wanted[@]}" >/dev/null 2>&1 || ok=false
+  if $ok; then
+    case $(field "$id" '.setup // empty') in
+      docker) sudo systemctl enable --now docker.socket || ok=false ;;
+      dictation) eshos-install-dictation-voxtype || ok=false ;;
+    esac
+  fi
+  if $ok; then
+    echo "::app $id done"
+  else
+    echo "::app $id failed"
+    failed=1
+  fi
+done
+
+# Drop the downloads and built packages; the recipes stay.
+for recipe in "${XDG_CACHE_HOME:-$HOME/.cache}"/yay/*/; do
+  [[ ! -d $recipe.git ]] || git -C "$recipe" clean -qffdx
+done
+
+# Give the new apps the current theme.
+eshos-theme-refresh >/dev/null 2>&1 || true
+
+exit "$failed"

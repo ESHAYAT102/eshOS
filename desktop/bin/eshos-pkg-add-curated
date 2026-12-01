@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# eshos:summary=Install packages from Arch's repositories or the AUR
+# eshos:args=<packages...>
+# eshos:hidden=true
+
+exec eshos-app install "$@"

@@ -1,0 +1,64 @@
+#!/bin/bash
+
+# eshos:summary=Update everything: Arch packages, AUR packages and flatpaks
+# eshos:args=[-y]
+
+set -u
+
+case ${1:-apply} in
+  check) exec /usr/lib/eshos/releases check ;;
+  apply|-y) ;;
+  *) echo "Usage: eshos-update [check|apply|-y]" >&2; exit 2 ;;
+esac
+
+step() { printf '\n=== %s ===\n' "$1"; }
+
+# One package job at a time: eshos-apps-install takes the same lock.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/eshos-packages.lock"
+flock -n 9 || { echo "Waiting for apps to finish installing..."; flock 9; }
+
+# One password prompt up front; the cached credential covers the steps below.
+sudo -v || exit
+# It lapses after a few minutes, less than a large update takes: renew it, never
+# asking, for as long as this runs.
+while kill -0 $$ 2>/dev/null && /usr/bin/sudo -n -v 2>/dev/null; do
+  sleep 30 </dev/null >/dev/null 2>&1
+done 9>&- &
+trap 'kill $! 2>/dev/null' EXIT
+
+if [[ -f /etc/snapper/configs/root ]]; then
+  step "Snapshot"
+  sudo snapper -c root create -c number -d "Before update" || exit
+fi
+
+step "eshOS releases"
+# A shell restart during a migration must not terminate the release worker.
+release_status=0
+sudo systemd-run --wait --collect --unit=eshos-release-update /usr/lib/eshos/releases apply || release_status=$?
+if (( release_status )); then
+  echo "Could not complete the eshOS release check or update. See journalctl -u eshos-release-update." >&2
+fi
+
+step "System packages"
+sudo pacman -Syu --noconfirm || exit
+
+if command -v yay >/dev/null; then
+  step "AUR packages"
+  yay -Sua --noconfirm --answerclean None --answerdiff None --answerupgrade None || exit
+  # Drop the downloads and built packages, over a gigabyte for some apps, and
+  # keep the recipes. (yay's --cleanafter leaves most of it.)
+  for recipe in "${XDG_CACHE_HOME:-$HOME/.cache}"/yay/*/; do
+    [[ ! -d $recipe.git ]] || git -C "$recipe" clean -qffdx
+  done
+fi
+
+if command -v flatpak >/dev/null; then
+  step "Flatpaks"
+  flatpak update -y || exit
+fi
+
+eshos-hook post-update
+
+(( release_status == 0 )) || exit "$release_status"
+
+printf '\nAll updates finished.\n'

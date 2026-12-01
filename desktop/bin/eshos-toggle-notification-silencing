@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# eshos:summary=Toggle notification do-not-disturb mode
+
+state=$(eshos-shell notifications toggleDnd 2>/dev/null || echo "")
+eshos-shell -q eshos.indicators refresh

@@ -1,0 +1,23 @@
+#!/bin/bash
+
+# eshos:summary=Print the installed eshOS version
+
+eshos_path=${ESHOS_PATH:-/usr/share/eshos}
+eshos_path=${eshos_path%/}
+
+if [[ $eshos_path != "/usr/share/eshos" ]]; then
+  hash=$(git -C "$eshos_path" rev-parse --short HEAD 2>/dev/null || true)
+
+  if [[ -n $hash ]]; then
+    echo "dev ($hash)"
+  else
+    echo "dev"
+  fi
+
+  exit 0
+fi
+
+# The release this machine has completed (see /usr/lib/eshos/releases).
+version=$(cat /var/lib/eshos/version 2>/dev/null) && [[ -n $version ]] || exit 1
+
+echo "$version"

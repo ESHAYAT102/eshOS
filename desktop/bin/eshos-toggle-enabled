@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# eshos:summary=Check if a toggle is enabled (flag file exists)
+# eshos:args=<flag-name>
+
+[[ -f "$HOME/.local/state/eshos/toggles/$1" ]]

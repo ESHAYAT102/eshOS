@@ -1,0 +1,53 @@
+{
+  "groups": [
+    {
+      "title": "AI",
+      "column": 0,
+      "apps": [
+        { "id": "claude-code", "name": "Claude Code", "recommended": true, "aur": ["claude-code"] },
+        { "id": "codex", "name": "Codex", "recommended": true, "repo": ["openai-codex"] },
+        { "id": "claude-desktop", "name": "Claude Desktop", "aur": ["claude-desktop"] },
+        { "id": "opencode", "name": "OpenCode", "repo": ["opencode"] },
+        { "id": "crush", "name": "Crush", "aur": ["crush-bin"] },
+        { "id": "herdr", "name": "Herdr", "aur": ["herdr-bin"] },
+        { "id": "t3code", "name": "T3 Code", "aur": ["t3code-nightly-bin"] }
+      ]
+    },
+    {
+      "title": "Development",
+      "column": 0,
+      "apps": [
+        { "id": "docker", "name": "Docker", "repo": ["docker", "docker-compose", "docker-buildx", "lazydocker"], "setup": "docker" },
+        { "id": "go", "name": "Go", "repo": ["go"] }
+      ]
+    },
+    {
+      "title": "Chat and media",
+      "column": 1,
+      "apps": [
+        { "id": "discord", "name": "Discord", "recommended": true, "repo": ["discord"] },
+        { "id": "telegram", "name": "Telegram", "repo": ["telegram-desktop"] },
+        { "id": "spotify", "name": "Spotify", "aur": ["spotify"] },
+        { "id": "ente", "name": "Ente Photos", "aur": ["ente-photos-bin"] }
+      ]
+    },
+    {
+      "title": "Productivity",
+      "column": 1,
+      "apps": [
+        { "id": "zed", "name": "Zed", "recommended": true, "repo": ["zed"] },
+        { "id": "obsidian", "name": "Obsidian", "repo": ["obsidian"] },
+        { "id": "localsend", "name": "LocalSend", "aur": ["localsend-bin"] }
+      ]
+    },
+    {
+      "title": "Extras",
+      "column": 1,
+      "apps": [
+        { "id": "dictation", "name": "Voice dictation", "repo": ["wtype"], "aur": ["voxtype-bin"], "setup": "dictation" },
+        { "id": "moonlight", "name": "Moonlight", "repo": ["moonlight-qt"] },
+        { "id": "sunshine", "name": "Sunshine", "aur": ["sunshine-bin"] }
+      ]
+    }
+  ]
+}

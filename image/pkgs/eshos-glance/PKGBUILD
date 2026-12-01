@@ -1,0 +1,60 @@
+# Glance face unlock (MIT, github.com/ayandexyz/glance-linux). Its Python
+# libraries are not all in Arch, so it comes with a Python of its own, which an
+# Arch Python upgrade cannot break. Every wheel is pinned by checksum in the
+# project's lock file; the graphical enrolment window (Qt, 900 MB) is left out.
+pkgname=eshos-glance
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Face unlock with liveness detection"
+arch=(x86_64)
+url="https://github.com/ayandexyz/glance-linux"
+license=(MIT)
+depends=(glib2 libglvnd pam portaudio zlib)
+makedepends=(gcc git make uv unzip)
+provides=(glanced)
+conflicts=(glanced)
+options=(!strip !debug)
+source=("glance::git+$url.git#commit=1819445be940e51925927aea41fbec66a3c66f2a"
+  "face_landmarker.task::https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+  "buffalo_s.zip::https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_s.zip")
+noextract=(buffalo_s.zip)
+sha256sums=(SKIP
+  64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff
+  d85a87f503f691807cd8bb97128bdf7a0660326cd9cd02657127fa978bab8b5e)
+
+build() {
+  make -C glance/pam
+  unzip -oq buffalo_s.zip w600k_mbf.onnx
+  # The lock without the window's libraries: its entries span several lines.
+  awk '/^[A-Za-z0-9]/ { skip = /^(pyside6|shiboken6)/ } !skip' glance/packaging/glanced-$pkgver.lock >runtime.lock
+}
+
+package() {
+  local lib=$pkgdir/usr/lib/$pkgname python
+  export UV_PYTHON_INSTALL_DIR="$srcdir/python" UV_CACHE_DIR="$srcdir/uv-cache" UV_LINK_MODE=copy
+  uv python install 3.14
+  python=$(uv python find --managed-python 3.14)
+  install -d "${lib%/*}"
+  cp -a "$(dirname "$(dirname "$(readlink -f "$python")")")" "$lib"
+  uv pip install --python "$lib/bin/python3" --break-system-packages --no-deps \
+    --require-hashes --only-binary :all: -r runtime.lock
+  # Scripts pip wrote name the build folder; the one command is below.
+  grep -rlI "$pkgdir" "$lib/bin" | xargs -r rm -f
+  find "$lib" -name __pycache__ -type d -prune -exec rm -rf {} +
+  "$lib/bin/python3" -m compileall -qq -s "$pkgdir" "$lib/lib" || true
+  "$lib/bin/python3" -I -c 'import cv2, mediapipe, onnxruntime, cryptography, glanced.cli'
+
+  install -Dm755 /dev/stdin "$pkgdir/usr/bin/glancectl" <<'SH'
+#!/bin/sh
+exec /usr/lib/eshos-glance/bin/python3 -I -c 'import sys
+from glanced.cli import main
+sys.argv[0] = "/usr/bin/glancectl"
+sys.exit(main())' "$@"
+SH
+  make -C glance/pam install DESTDIR="$pkgdir" LIBDIR=/usr/lib/security
+  install -Dm644 face_landmarker.task "$pkgdir/usr/share/glanced/models/face_landmarker.task"
+  install -Dm644 w600k_mbf.onnx "$pkgdir/usr/share/glanced/models/arcface.onnx"
+  sed 's|^ExecStart=.*|ExecStart=/usr/bin/glancectl daemon --mode light|' glance/packaging/systemd/glanced.service |
+    install -Dm644 /dev/stdin "$pkgdir/usr/lib/systemd/user/glanced.service"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" glance/LICENSE glance/NOTICE
+}

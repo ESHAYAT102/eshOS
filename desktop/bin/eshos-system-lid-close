@@ -1,0 +1,22 @@
+#!/bin/bash
+
+# eshos:summary=Lock and reconcile displays when the laptop lid closes
+# eshos:group=system
+# eshos:hidden=true
+
+# Locking here rather than waiting for PrepareForSleep is what keeps the lock
+# off the critical path. logind's delay inhibitor is a timer that expires
+# whether or not the session is secure, so starting the lock the moment the lid
+# closes gives Quickshell a head start before logind even decides to suspend.
+# eshos-system-sleep-lock then usually finds the session already secure.
+#
+# A docked lid close does not suspend (HandleLidSwitchDocked defaults to
+# ignore, and eshos-system-lid-inhibit covers displays logind does not count),
+# so it must not lock either: that is clamshell mode, still in use on the
+# external display. Passwordless login also skips locking so waking from sleep
+# stays passwordless.
+if eshos-hw-laptop-closed && ! eshos-hw-external-monitors && ! eshos-setup-security-passwordless-login --active; then
+  eshos-system-lock >/dev/null 2>&1 || true
+fi
+
+eshos-hyprland-monitor-clamshell

@@ -1,0 +1,483 @@
+#!/usr/bin/env bash
+# The eshOS installer: asks a few questions, then writes the system image on the
+# ISO to an encrypted disk.
+#
+#   eshos-install                    ask on screen
+#   eshos-install --answers FILE     no questions, for testing; ERASES $DISK
+set -Eeuo pipefail
+# Count the art's block characters as characters, whatever the console's locale.
+export LC_ALL=C.UTF-8
+
+source_dir=/run/archiso/bootmnt/eshos
+target=/mnt/eshos
+mapper=eshos_install
+log=/var/log/eshos-install.log
+logo=/usr/share/eshos/logo.txt
+
+DISK="" USERNAME="" PASSWORD="" HOSTNAME_="" TIMEZONE="" FULLNAME="" EMAIL="" PHONE=""
+unattended=false
+if [[ ${1:-} == --answers ]]; then
+  # shellcheck disable=SC1090
+  source "${2:?--answers needs a file}"
+  unattended=true
+fi
+
+(( EUID == 0 )) || { echo "Run the installer as root." >&2; exit 1; }
+[[ -d /sys/firmware/efi ]] || { echo "eshOS needs UEFI. Turn off legacy (BIOS) boot and start again." >&2; exit 1; }
+[[ -f $source_dir/root.img.zst ]] || { echo "The system image is missing from $source_dir." >&2; exit 1; }
+# shellcheck disable=SC1091
+source "$source_dir/image.info"
+
+# ---------- screens ----------
+
+read -r rows columns < <(stty size 2>/dev/null || echo "25 80")
+indent=$(( columns > 56 ? (columns - 56) / 2 : 0 ))
+pad="0 0 0 $indent"
+mauve=$'\033[0;35m' dim=$'\033[0;90m' red=$'\033[0;31m' reset=$'\033[0m'
+
+# Catppuccin Mocha is the console's palette: 5 is mauve. Plain ASCII markers,
+# since the console font has few symbols.
+export GUM_INPUT_PROMPT="> " GUM_INPUT_PROMPT_FOREGROUND=5 GUM_INPUT_CURSOR_FOREGROUND=5
+export GUM_INPUT_PADDING="$pad" GUM_INPUT_WIDTH=50 GUM_INPUT_SHOW_HELP=false
+export GUM_CHOOSE_CURSOR="> " GUM_CHOOSE_CURSOR_FOREGROUND=5 GUM_CHOOSE_HEADER="" GUM_CHOOSE_PADDING="$pad"
+export GUM_CHOOSE_SHOW_HELP=false
+export GUM_FILTER_PROMPT="> " GUM_FILTER_PROMPT_FOREGROUND=5 GUM_FILTER_INDICATOR=">" GUM_FILTER_INDICATOR_FOREGROUND=5
+export GUM_FILTER_MATCH_FOREGROUND=5 GUM_FILTER_PADDING="$pad" GUM_FILTER_SHOW_HELP=false
+export GUM_CONFIRM_PADDING="$pad" GUM_CONFIRM_PROMPT_FOREGROUND=7 GUM_CONFIRM_SELECTED_BACKGROUND=5
+export GUM_CONFIRM_SELECTED_FOREGROUND=0 GUM_CONFIRM_SHOW_HELP=false
+
+say() { printf '%*s%s\n' "$indent" '' "$*"; }
+note() { printf '%*s%s%s%s\n' "$indent" '' "$dim" "$*" "$reset"; }
+problem() { printf '%*s%s%s%s\n' "$indent" '' "$red" "$*" "$reset"; }
+
+# screen <title> [hint]: the ESH art with a question under it.
+screen() {
+  printf '\033[2J\033[H\n'
+  if (( rows >= 32 )); then
+    printf '%s' "$mauve"
+    while IFS= read -r line; do say "$line"; done <"$logo"
+    printf '%s\n' "$reset"
+  else
+    say "${mauve}eshOS$reset"
+    echo
+  fi
+  say "$1"
+  [[ -z ${2:-} ]] || note "$2"
+  echo
+}
+
+stopped() {
+  printf '%s\n\n' "$reset"
+  say "Setup stopped. Type eshos-install to start again."
+  exit 130
+}
+
+# ask <variable> <title> <hint> [default] [pattern]: repeats until the answer
+# matches. An empty pattern accepts anything, including nothing.
+ask() {
+  local -n into=$1
+  local title=$2 hint=$3 default=${4:-} pattern=${5:-} reply error="" placeholder=""
+  [[ -n $pattern ]] || placeholder="Enter to skip"
+  while true; do
+    screen "$title" "$hint"
+    [[ -z $error ]] || { problem "$error"; echo; }
+    reply=$(gum input --value "$default" --placeholder "$placeholder") || stopped
+    if [[ -z $pattern || $reply =~ $pattern ]]; then
+      into=$reply
+      return
+    fi
+    error="That will not work here. Try again."
+  done
+}
+
+ask_password() {
+  local first second error=""
+  while true; do
+    screen "Choose a password" "It unlocks the disk when the computer starts, and logs you in."
+    [[ -z $error ]] || { problem "$error"; echo; }
+    first=$(gum input --password --placeholder "Password") || stopped
+    [[ -n $first ]] || { error="The password cannot be empty."; continue; }
+    screen "Type the password again"
+    second=$(gum input --password --placeholder "Password") || stopped
+    [[ $first == "$second" ]] && { PASSWORD=$first; return; }
+    error="The two did not match."
+  done
+}
+
+# Disks eshOS may be installed on: not the one it is running from.
+disks() {
+  local medium parent
+  medium=$(findmnt -no SOURCE /run/archiso/bootmnt || true)
+  parent=$(lsblk -npo PKNAME "$medium" 2>/dev/null | head -1 || true)
+  lsblk -dnpo NAME,TYPE,RO | awk -v skip="${parent:-$medium}" \
+    '$2 == "disk" && $3 == 0 && $1 != skip && $1 !~ /zram|loop|fd[0-9]/ { print $1 }'
+}
+
+describe() {
+  local size model transport
+  size=$(lsblk -dno SIZE "$1" | tr -d ' ')
+  model=$(lsblk -dno MODEL "$1" | sed 's/ *$//')
+  transport=$(lsblk -dno TRAN "$1" | tr -d ' ')
+  printf '%s  %s  %s%s' "$1" "$size" "${model:-disk}" "${transport:+ ($transport)}"
+}
+
+# The image, the boot partition, and room to use the computer.
+needed=$(( IMAGE_BYTES + 6 * 1024 ** 3 ))
+
+ask_disk() {
+  local list=() disk choice
+  for disk in $(disks); do
+    (( $(lsblk -bdno SIZE "$disk") >= needed )) && list+=("$(describe "$disk")")
+  done
+  if (( ${#list[@]} == 0 )); then
+    screen "No disk to install on" "eshOS needs a disk of at least $(( needed / 1024 ** 3 + 1 )) GiB."
+    exit 1
+  fi
+  screen "Which disk?" "Everything on it will be erased."
+  choice=$(printf '%s\n' "${list[@]}" | gum choose) || stopped
+  DISK=${choice%% *}
+}
+
+questions() {
+  screen "Set up this computer" "Press Enter to begin, or Ctrl+C for a shell."
+  printf '%*s' "$indent" ''
+  read -rs </dev/tty || stopped
+
+  local hint="Lowercase letters, digits, - and _."
+  while true; do
+    ask USERNAME "Your user name" "$hint" esh '^[a-z_][a-z0-9_-]{0,30}$'
+    getent passwd "$USERNAME" >/dev/null || break
+    hint="$USERNAME belongs to the system. Pick another."
+  done
+  ask FULLNAME "Your name" "Typed by Compose, Space, n. Enter to skip."
+  ask EMAIL "Your email address" "Typed by Compose, Space, e. Enter to skip."
+  ask PHONE "Your phone number" "Typed by Compose, Space, p. Enter to skip."
+  ask_password
+  ask HOSTNAME_ "Name this computer" "" eshos '^[a-zA-Z0-9]([a-zA-Z0-9-]{0,62})$'
+  screen "Time zone" "Type to search."
+  TIMEZONE=$( { echo UTC; timedatectl list-timezones | grep -vx UTC; } |
+    gum filter --height $(( rows > 32 ? rows - 24 : 8 )) --placeholder "Region or city") || stopped
+
+  while true; do
+    ask_disk
+    screen "Erase $(describe "$DISK")?" "All files and systems on this disk will be gone."
+    say "User:      $USERNAME"
+    say "Computer:  $HOSTNAME_"
+    say "Time zone: $TIMEZONE"
+    echo
+    if gum confirm --default=false --affirmative "Erase and install" --negative "Back" ""; then
+      return
+    elif (( $? == 130 )); then
+      stopped
+    fi
+  done
+}
+
+# ---------- progress ----------
+
+# While installing, the screen holds only the ESH art in the middle, its
+# underline filling up as the progress bar, with the percentage below.
+mapfile -t art <"$logo"
+bar_lines=2
+width=${#art[0]}
+top=$(( rows > ${#art[@]} + 2 ? (rows - ${#art[@]} - 2) / 2 : 0 ))
+left=$(( columns > width ? (columns - width) / 2 : 0 ))
+bar_top=$(( top + ${#art[@]} - bar_lines ))
+text_row=$(( top + ${#art[@]} + 1 ))
+percent=0 creeper="" terminal=""
+
+# at <row> <column>: both counted from zero.
+at() { printf '\033[%d;%dH' $(( $1 + 1 )) $(( $2 + 1 )); }
+
+# centred <row> <text> [colour]: replaces the whole row.
+centred() {
+  local indent_=$(( columns > ${#2} ? (columns - ${#2}) / 2 : 0 ))
+  at "$1" 0
+  printf '\033[2K%*s%s%s%s' "$indent_" '' "${3:-}" "$2" "$reset"
+}
+
+# progress <percent>: draws the bar and the number. Never goes backwards.
+progress() {
+  local filled row done_part="" rest="" i
+  (( $1 > percent )) && percent=$(( $1 > 100 ? 100 : $1 ))
+  filled=$(( percent * width / 100 ))
+  for (( i = 0; i < width; i++ )); do
+    if (( i < filled )); then done_part+="█"; else rest+="█"; fi
+  done
+  for (( row = bar_top; row < bar_top + bar_lines; row++ )); do
+    at "$row" "$left"
+    printf '%s%s%s%s%s' "$mauve" "$done_part" "$dim" "$rest" "$reset"
+  done
+  centred "$text_row" "$percent%"
+}
+
+progress_screen() {
+  local i
+  # Typing must not scribble over the art.
+  if [[ -t 0 ]]; then
+    terminal=$(stty -g)
+    stty -echo -icanon
+  fi
+  printf '\033[?25l\033[2J'
+  for (( i = 0; i < ${#art[@]} - bar_lines; i++ )); do
+    at $(( top + i )) "$left"
+    printf '%s%s%s' "$mauve" "${art[i]}" "$reset"
+  done
+  percent=0
+  progress 0
+}
+
+still() {
+  [[ -n $creeper ]] || return 0
+  kill "$creeper" 2>/dev/null || true
+  wait "$creeper" 2>/dev/null || true
+  creeper=""
+}
+
+# reach <from> <to>: for a step that cannot say how far along it is, show <from>
+# and creep towards <to> while it runs.
+reach() {
+  still
+  progress "$1"
+  (
+    trap - ERR EXIT
+    while (( percent < $2 - 1 )); do
+      sleep 0.4
+      progress $(( percent + 1 ))
+    done
+  ) &
+  creeper=$!
+}
+
+restore_terminal() {
+  still
+  [[ -z $terminal ]] || stty "$terminal"
+  terminal=""
+  printf '\033[?25h'
+}
+
+# ---------- installation ----------
+
+cleanup() {
+  restore_terminal
+  mountpoint -q "$target" && umount -R "$target" 2>/dev/null
+  [[ ! -e /dev/mapper/$mapper ]] || cryptsetup close "$mapper" 2>/dev/null
+  return 0
+}
+
+failed() {
+  local status=$?
+  trap - ERR
+  restore_terminal
+  at $(( text_row + 1 )) 0
+  echo
+  problem "The installation failed. The last lines of $log:"
+  tail -n 8 "$log" >&2
+  exit "$status"
+}
+
+# step <name>: marks where the log has got to, with the seconds since the start.
+step() { echo "== $1 (+$(( ($(date +%s%N) - started) / 1000000 ))ms)" >>"$log"; }
+
+part() { if [[ $DISK =~ [0-9]$ ]]; then echo "${DISK}p$1"; else echo "$DISK$1"; fi; }
+
+# Compose lines for the personal details that were given.
+identification() {
+  local pair key value
+  for pair in "n:$FULLNAME" "e:$EMAIL" "p:$PHONE"; do
+    key=${pair%%:*} value=${pair#*:}
+    [[ -n $value ]] || continue
+    value=${value//\\/\\\\}
+    value=${value//\"/\\\"}
+    printf '<Multi_key> <space> <%s> : "%s"\n' "$key" "$value"
+  done
+}
+
+install_system() {
+  local esp root luks_uuid cmdline colours gecos compose added link wallpaper
+
+  [[ -b $DISK ]] || { echo "$DISK is not a disk." >&2; exit 1; }
+  grep -qxF "$DISK" <(disks) || { echo "$DISK cannot be installed on." >&2; exit 1; }
+  cleanup
+  if [[ -n $(lsblk -nro MOUNTPOINTS "$DISK" | tr -d '[:space:]') ]]; then
+    echo "Something on $DISK is in use. Unmount it first." >&2
+    exit 1
+  fi
+  : >"$log"
+  progress_screen
+  trap failed ERR
+  trap cleanup EXIT
+  # An interrupted erase cannot be taken back, so Ctrl+C waits until the end.
+  trap '' INT
+
+  esp=$(part 1) root=$(part 2)
+
+  step "Partitioning $DISK"
+  reach 0 15
+  {
+    wipefs -af "$DISK"
+    sgdisk --zap-all "$DISK"
+    sgdisk -n 1:0:+2GiB -t 1:ef00 -c 1:ESP -n 2:0:0 -t 2:8309 -c 2:eshOS "$DISK"
+    partprobe "$DISK"
+    udevadm settle
+    wipefs -af "$esp" "$root"
+    mkfs.fat -F 32 -n ESP "$esp"
+  } >>"$log" 2>&1
+
+  step "Encrypting"
+  reach 15 45
+  printf '%s' "$PASSWORD" | cryptsetup luksFormat --type luks2 --batch-mode --key-file=- "$root" >>"$log" 2>&1
+  printf '%s' "$PASSWORD" |
+    cryptsetup open --key-file=- --allow-discards --persistent "$root" "$mapper" >>"$log" 2>&1
+
+  step "Writing eshOS"
+  still
+  progress 45
+  {
+    trap - ERR EXIT
+    zstd -dcq "$source_dir/root.img.zst" 2>>"$log" |
+      pv -n -i 0.1 -s "$IMAGE_BYTES" 2>&3 |
+      dd of="/dev/mapper/$mapper" bs=4M iflag=fullblock oflag=direct status=none 2>>"$log"
+  } 3>&1 | while read -r written; do
+    if [[ $written =~ ^[0-9]+$ ]]; then
+      progress $(( 45 + written * 48 / 100 ))
+    else
+      echo "$written" >>"$log"
+    fi
+  done
+
+  step "Fitting it to the disk"
+  reach 93 94
+  {
+    # A filesystem id of its own; instant, unlike rewriting every block.
+    btrfstune -m "/dev/mapper/$mapper"
+    udevadm settle
+    mkdir -p "$target"
+    mount -o subvol=@,compress=zstd,noatime "/dev/mapper/$mapper" "$target"
+    btrfs filesystem resize max "$target"
+    mount -o subvol=@home,compress=zstd,noatime "/dev/mapper/$mapper" "$target/home"
+    mount -o subvol=@log,compress=zstd,noatime "/dev/mapper/$mapper" "$target/var/log"
+    mount -o umask=0077 "$esp" "$target/boot"
+  } >>"$log" 2>&1
+
+  step "Installing the boot loader"
+  reach 94 96
+  luks_uuid=$(cryptsetup luksUUID "$root")
+  colours="vt.default_red=30,243,166,249,203,203,148,205,88,243,166,249,203,203,148,205"
+  colours+=" vt.default_grn=30,139,227,226,166,166,226,214,91,139,227,226,166,166,226,214"
+  colours+=" vt.default_blu=46,168,161,175,247,247,213,244,112,168,161,175,247,247,213,244"
+  cmdline="cryptdevice=UUID=$luks_uuid:root root=/dev/mapper/root rootflags=subvol=@ rootfstype=btrfs rw"
+  cmdline+=" zswap.enabled=0 quiet splash loglevel=3 udev.log_level=3 rd.udev.log_level=0"
+  cmdline+=" systemd.show_status=false vt.global_cursor_default=0 $colours"
+  {
+    cp -r --no-preserve=all "$target/var/lib/eshos/boot/." "$target/boot/"
+    rm -rf "$target/var/lib/eshos/boot"
+    install -D "$target/usr/share/limine/BOOTX64.EFI" "$target/boot/EFI/BOOT/BOOTX64.EFI"
+    cat >"$target/boot/limine.conf" <<EOF
+timeout: 0
+quiet: yes
+interface_branding: eshOS
+interface_branding_colour: cba6f7
+interface_help_colour: 6c7086
+term_background: 1e1e2e
+term_foreground: cdd6f4
+term_palette: 1e1e2e;f38ba8;a6e3a1;f9e2af;cba6f7;cba6f7;94e2d5;cdd6f4
+term_palette_bright: 585b70;f38ba8;a6e3a1;f9e2af;cba6f7;cba6f7;94e2d5;cdd6f4
+
+/eshOS
+    protocol: linux
+    path: boot():/vmlinuz-linux
+    cmdline: $cmdline
+    module_path: boot():/initramfs-linux.img
+EOF
+    # Without an entry, firmware still finds the fallback path above.
+    efibootmgr --create --disk "$DISK" --part 1 --label eshOS --loader '\EFI\BOOT\BOOTX64.EFI' ||
+      echo "No firmware boot entry; the fallback path will be used."
+    cat >"$target/etc/fstab" <<EOF
+/dev/mapper/root  /                      btrfs  subvol=@,compress=zstd,noatime           0 0
+/dev/mapper/root  /home                  btrfs  subvol=@home,compress=zstd,noatime       0 0
+/dev/mapper/root  /var/log               btrfs  subvol=@log,compress=zstd,noatime        0 0
+/dev/mapper/root  /var/cache/pacman/pkg  btrfs  subvol=@pkg,compress=zstd,noatime        0 0
+/dev/mapper/root  /.snapshots            btrfs  subvol=@snapshots,compress=zstd,noatime  0 0
+UUID=$(blkid -s UUID -o value "$esp")  /boot  vfat  umask=0077  0 2
+EOF
+  } >>"$log" 2>&1
+
+  step "Creating your account"
+  reach 96 97
+  # The account file's separators cannot appear in a name.
+  gecos=${FULLNAME//[:,=]/}
+  {
+    echo "$HOSTNAME_" >"$target/etc/hostname"
+    ln -sfn "/usr/share/zoneinfo/$TIMEZONE" "$target/etc/localtime"
+    useradd -R "$target" -m -G wheel -s /usr/bin/zsh -c "$gecos" "$USERNAME"
+    usermod -R "$target" -p '!' root
+  } >>"$log" 2>&1
+  printf '%s:%s\n' "$USERNAME" "$PASSWORD" | chpasswd -R "$target" >>"$log" 2>&1
+  compose=$target/home/$USERNAME/.XCompose
+  added=$(identification)
+  if [[ -n $added ]]; then
+    ADDED="$added" awk '{ print } /^# Identification/ { print ENVIRON["ADDED"] }' "$compose" >/tmp/XCompose
+    cat /tmp/XCompose >"$compose" # keeps the file's owner
+    rm -f /tmp/XCompose
+  fi
+
+  if [[ -n $EMAIL ]]; then
+    # The address Pop sends mail from.
+    link=$target/home/$USERNAME/.config/zsh
+    mkdir -p "$link"
+    printf 'export POP_FROM=%q\n' "$EMAIL" >"$link/private.zsh"
+    chmod 600 "$link/private.zsh"
+    chown --reference="$target/home/$USERNAME" "$link" "$link/private.zsh"
+  fi
+
+  {
+    # Sign the account in by itself after the disk is unlocked, as the password
+    # was just typed; logging out leads to the login screen.
+    "$target/usr/share/eshos/bin/eshos-system-login" --root "$target" "$USERNAME" --autologin
+    # The skeleton's wallpaper link names the skeleton: point it home.
+    link=$target/home/$USERNAME/.local/state/eshos/current/background
+    wallpaper=$(readlink "$link")
+    ln -sfn "${wallpaper/#\/etc\/skel//home/$USERNAME}" "$link"
+    chown -h --reference="$target/home/$USERNAME" "$link"
+  } >>"$log" 2>&1
+
+  step "Finishing"
+  reach 97 100
+  { sync; umount -R "$target"; cryptsetup close "$mapper"; } >>"$log" 2>&1
+  step "Done"
+  still
+  progress 100
+  trap - ERR EXIT INT
+}
+
+$unattended || questions
+HOSTNAME_=${HOSTNAME_:-eshos} TIMEZONE=${TIMEZONE:-UTC} USERNAME=${USERNAME:-esh}
+[[ -n $DISK && -n $PASSWORD ]] || { echo "DISK and PASSWORD are needed." >&2; exit 1; }
+
+started=$(date +%s%N)
+install_system
+tenths=$(( ($(date +%s%N) - started) / 100000000 ))
+elapsed="$(( tenths / 10 )).$(( tenths % 10 ))"
+echo "Installed in $elapsed seconds." >>"$log"
+if $unattended; then
+  restore_terminal
+  at $(( text_row + 1 )) 0
+  echo
+  exit 0
+fi
+
+# The art stays; what to do next takes the percentage's place.
+centred "$text_row" "Installed in $elapsed seconds."
+centred $(( text_row + 1 )) "Remove the USB stick, then restart." "$dim"
+# Keys pressed during the installation must not answer for the user.
+while read -rsn1 -t 0.1; do :; done
+restore_terminal
+at $(( text_row + 2 )) 0
+# Two buttons, about this wide, under the middle of the art.
+export GUM_CONFIRM_PADDING="0 0 0 $(( columns > 30 ? (columns - 30) / 2 : 0 ))"
+if gum confirm --affirmative "Restart" --negative "Stay here" ""; then
+  systemctl reboot
+fi
+clear
+echo "Type systemctl reboot when you are ready."

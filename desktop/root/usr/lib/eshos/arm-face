@@ -1,0 +1,14 @@
+#!/bin/bash
+# Run by pam_exec after a password was accepted, with it on stdin: readies face
+# unlock, which is encrypted with that password, if it is not ready yet. Runs as
+# the user, and never delays the unlock.
+
+IFS= read -r -d '' password || true
+[[ -n $password ]] || exit 0
+uid=$(id -ru)
+(( uid )) || exit 0
+home=$(getent passwd "$uid" | cut -d: -f6)
+[[ -f $home/.local/share/glance/enrollment.bin ]] || exit 0
+printf '%s\n' "$password" |
+  HOME=$home XDG_RUNTIME_DIR=/run/user/$uid setsid -f /usr/bin/glancectl arm --passphrase-stdin >/dev/null 2>&1
+exit 0

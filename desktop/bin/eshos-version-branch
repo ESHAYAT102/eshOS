@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# eshos:summary=Print the active eshOS dev-link git branch
+# eshos:hidden=true
+
+eshos_path=${ESHOS_PATH:-/usr/share/eshos}
+eshos_path=${eshos_path%/}
+
+[[ $eshos_path != "/usr/share/eshos" ]] || exit 1
+
+branch=$(git -C "$eshos_path" branch --show-current 2>/dev/null || true)
+if [[ -z $branch ]]; then
+  hash=$(git -C "$eshos_path" rev-parse --short HEAD 2>/dev/null || true)
+  [[ -n $hash ]] || exit 1
+  branch="detached@$hash"
+fi
+
+echo "$branch"

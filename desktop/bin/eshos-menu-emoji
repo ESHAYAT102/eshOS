@@ -1,0 +1,6 @@
+#!/bin/bash
+# eshos:summary=Launch emojis
+# eshos:group=menu
+# eshos:examples=eshos menu emoji
+
+eshos-shell shell toggle eshos.emojis

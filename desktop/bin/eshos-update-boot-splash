@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# eshos:summary=Rebuild the boot images with the boot splash's current files
+# eshos:hidden=true
+# eshos:requires-sudo=true
+
+# The boot splash copies programs and libraries from other packages into the
+# image (etc/initcpio/install/eshos-splash), which no other rebuild watches.
+# Nothing to rebuild where the HOOKS baseline doesn't name eshos-splash.
+
+set -euo pipefail
+
+hooks=$(bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf 2>/dev/null) && echo " ${HOOKS[*]} "')
+[[ $hooks == *" eshos-splash "* ]] || exit 0
+
+if [[ $(eshos-boot-backend) == none ]]; then
+  mkinitcpio -P
+else
+  eshos-boot-rebuild
+fi

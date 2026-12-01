@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# eshos:summary=Overwrite the user herdr config with the eshOS default and reload herdr.
+
+eshos-refresh-config herdr/config.toml
+eshos-restart-herdr

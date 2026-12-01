@@ -1,0 +1,11 @@
+# eshOS snapshots the system at each start and before updates, and keeps a few.
+SUBVOLUME="/"
+FSTYPE="btrfs"
+ALLOW_GROUPS="wheel"
+
+NUMBER_CLEANUP="yes"
+NUMBER_MIN_AGE="0"
+NUMBER_LIMIT="10"
+NUMBER_LIMIT_IMPORTANT="5"
+
+TIMELINE_CREATE="no"

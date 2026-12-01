@@ -1,0 +1,14 @@
+#%PAM-1.0
+# The sessions greetd starts, from the login screen and as autologin
+# (eshos-system-login names this service): greetd's own stack, after the
+# session type and desktop, which pam_systemd records with logind. greetd sets
+# neither, and pam_systemd would otherwise take the VT's type, tty.
+auth      include   greetd
+account   include   greetd
+session   required  pam_env.so conffile=/usr/share/eshos/default/splash/login-session.env readenv=0
+session   include   greetd
+# After a restart, the password typed at the unlock screen is passed on to the
+# session greetd starts by itself. greetd runs autologin under this service too,
+# without the auth stack, hence a session step; it does nothing when the unlock
+# screen left no password.
+session   optional  pam_exec.so quiet /usr/lib/eshos/boot-password

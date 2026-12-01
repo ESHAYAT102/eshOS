@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# eshos:summary=Open Voxtype AI model setup
+
+set -e
+
+eshos-launch-floating-terminal-with-presentation "voxtype setup model"
+eshos-restart-shell
