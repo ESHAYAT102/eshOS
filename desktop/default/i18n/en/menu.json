@@ -39,7 +39,7 @@
     "label": "Lock"
   },
   "system.suspend": {
-    "label": "Suspend"
+    "label": "Sleep"
   },
   "system.hibernate": {
     "label": "Hibernate"

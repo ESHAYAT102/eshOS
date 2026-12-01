@@ -34,7 +34,7 @@ Item {
     list.push({ label: "Reboot", icon: "󰜉", command: sessionCommand("reboot", "reboot") })
     list.push({ label: "Lock", icon: "󰍁", command: ["eshos-system-lock"] })
     if (hibernateAvailable) list.push({ label: "Hibernate", icon: "󰜗", command: ["systemctl", "hibernate"] })
-    if (suspendAvailable) list.push({ label: "Suspend", icon: "󰖔", command: ["systemctl", "suspend"] })
+    if (suspendAvailable) list.push({ label: "Sleep", icon: "󰖔", command: ["systemctl", "suspend"] })
     return list
   }
   property int currentIndex: 0
