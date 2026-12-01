@@ -128,6 +128,7 @@ chmod 750 "$root/etc/sudoers.d"
   sed 's/^/    /' "$root/usr/share/eshos/logo.txt"
   printf '\033[0m\n    eshOS (\\l)\n\n'
 } >"$root/etc/issue"
+in_root /usr/share/eshos/bin/eshos-omarchy-compat --system
 # New accounts start on the default theme, rendered from the current templates.
 rm -f "$root/etc/skel/.local/state/eshos/current/theme.name"
 in_root env HOME=/etc/skel ESHOS_PATH=/usr/share/eshos ESHOS_THEME_HEADLESS=1 eshos-theme-set catppuccin-mocha

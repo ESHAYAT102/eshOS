@@ -29,6 +29,8 @@ hl.env("XCOMPOSEFILE", paths.home .. "/.XCompose")
 
 -- hyprctl setenv doesn't reach keybind dispatcher env; use hl.env.
 hl.env("ESHOS_PATH", paths.eshos_path)
+-- For themes and hooks written for Omarchy (see eshos-omarchy-compat).
+hl.env("OMARCHY_PATH", "/usr/share/omarchy")
 
 local bin_dir = paths.eshos_path .. "/bin"
 local kept = {}

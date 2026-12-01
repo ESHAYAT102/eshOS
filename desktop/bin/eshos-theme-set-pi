@@ -68,7 +68,9 @@ EOF
 
 mkdir -p "$PI_THEME_DIR"
 tmp=$(mktemp "$PI_THEME_PATH.XXXXXX")
-cp "$PI_SOURCE_PATH" "$tmp"
+# pi finds a theme by the name inside it, which a theme written for Omarchy
+# gives as omarchy-system.
+jq '.name = "eshos-system"' "$PI_SOURCE_PATH" >"$tmp" 2>/dev/null || cp "$PI_SOURCE_PATH" "$tmp"
 mv "$tmp" "$PI_THEME_PATH"
 
 if (( PI_ACTIVATE == 1 )); then

@@ -1,0 +1,47 @@
+#!/bin/bash
+
+# eshos:summary=Link Omarchy's theme paths and commands to eshOS's
+# eshos:args=[--system]
+# eshos:hidden=true
+
+# Omarchy themes, and the scripts and hooks written for them, name Omarchy's
+# folders and commands. These links lead each of those names to eshOS's own.
+# Anything already at a path is left exactly as it is.
+#
+#   eshos-omarchy-compat            this account's folders (run at every login)
+#   eshos-omarchy-compat --system   commands and system folders (run as root)
+
+set -euo pipefail
+
+# link <target> <path>
+link() {
+  [[ -e $2 || -L $2 ]] && return 0
+  mkdir -p "${2%/*}"
+  ln -s "$1" "$2"
+}
+
+if [[ ${1:-} == "--system" ]]; then
+  root=${ESHOS_ROOT:-}
+  link ../eshos/themes "$root/usr/share/omarchy/themes"
+  link ../eshos/default "$root/usr/share/omarchy/default"
+  for command in "$root"/usr/share/eshos/bin/eshos \
+    "$root"/usr/share/eshos/bin/eshos-{theme,restart,font}-* \
+    "$root"/usr/share/eshos/bin/eshos-hook* \
+    "$root"/usr/share/eshos/bin/eshos-notification-send; do
+    [[ -e $command ]] || continue
+    name=${command##*/}
+    link "$name" "$root/usr/bin/omarchy${name#eshos}"
+  done
+  exit 0
+fi
+
+config=$HOME/.config/eshos
+state=$HOME/.local/state/eshos
+mkdir -p "$config"/{themes,themed,backgrounds,hooks} "$state/current"
+
+for folder in themes themed backgrounds hooks; do
+  link "../eshos/$folder" "$HOME/.config/omarchy/$folder"
+done
+link ../../.local/state/eshos/current "$HOME/.config/omarchy/current"
+link ../eshos/current "$HOME/.local/state/omarchy/current"
+link /usr/share/omarchy "$HOME/.local/share/omarchy"

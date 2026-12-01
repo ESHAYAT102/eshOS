@@ -55,6 +55,8 @@ for command in "$share"/bin/*; do
   [[ ! -e $root/usr/bin/$name ]] || { echo "/usr/bin/$name already exists." >&2; exit 1; }
   ln -s "../share/eshos/bin/$name" "$root/usr/bin/$name"
 done
+# Omarchy's command and folder names, for themes written for it.
+arch-chroot "$root" env -i PATH=/usr/bin /usr/share/eshos/bin/eshos-omarchy-compat --system
 cp -r "$desktop/root/." "$root/"
 # Text files open in the editor chosen under Setup > Default > Editor.
 install -Dm644 -t "$root/usr/share/applications" "$desktop/applications/eshos-launch-editor.desktop"
