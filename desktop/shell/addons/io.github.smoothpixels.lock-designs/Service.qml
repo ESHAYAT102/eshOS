@@ -75,7 +75,16 @@ Item {
   property bool strandedLock: false
   property bool strandedLockResolved: false
 
-  readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
+  // The session lock does not always announce that it let go, which left this
+  // true after an unlock and every later lock refused. So it is read again
+  // after each change, counted by lockRevision.
+  property int lockRevision: 0
+  readonly property bool locked: {
+    var revision = lockRevision
+    var requested = lockRequested, held = sessionLock.locked, secure = sessionLock.secure
+    return requested || held || secure
+  }
+  function recheckLocked() { Qt.callLater(function() { root.lockRevision++ }) }
   readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating
 
   function realScreenCount() {
@@ -232,6 +241,7 @@ Item {
     resetAuthenticationState()
     idleBlankTimer.stop()
     sessionLock.locked = false
+    recheckLocked()
     root.clearDesktopShot()
     logEvent("unlocked")
     runWake()
@@ -641,6 +651,7 @@ Item {
     locked: false
 
     onSecureStateChanged: {
+      root.recheckLocked()
       root.logEvent("secure=" + secure)
       if (secure) {
         root.pendingSessionLock = false
@@ -652,6 +663,7 @@ Item {
 
     onLockStateChanged: {
       root.logEvent("session-locked=" + locked)
+      root.recheckLocked()
       if (locked) {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
