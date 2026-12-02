@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# Spotify uses XWayland by default, where it can fall back to Adwaita.
+if [[ -n ${WAYLAND_DISPLAY:-} ]]; then
+  set -- --ozone-platform=wayland "$@"
+fi
+
+exec /usr/bin/spotify "$@"
