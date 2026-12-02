@@ -116,6 +116,7 @@ done
 rm -f "$root/etc/os-release"
 cp -r "$overlay/." "$root/"
 cp -r "$desktop/root/." "$root/"
+systemctl --root="$root" enable sshd.service
 install -Dm644 -t "$root/usr/share/applications" "$desktop/applications/eshos-launch-editor.desktop"
 cp -r "$desktop/skel/." "$root/etc/skel/"
 chmod 700 "$root/etc/skel/.local/share/keyrings"

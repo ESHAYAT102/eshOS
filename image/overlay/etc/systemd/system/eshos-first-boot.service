@@ -1,7 +1,7 @@
 [Unit]
 Description=eshOS first boot setup
 ConditionPathExists=!/var/lib/eshos/first-boot-done
-After=local-fs.target
+After=local-fs.target ufw.service
 
 [Service]
 Type=oneshot

@@ -2,6 +2,11 @@
 # What has to differ between machines, so it cannot come in the image.
 set -euo pipefail
 
+# SSH authenticates with the account created by the installer. Mosh uses
+# SSH for login, then switches to UDP for the session.
+ufw limit 22/tcp comment eshos-sshd
+ufw allow 60000:61000/udp comment eshos-mosh
+
 # Each machine signs with its own pacman master key.
 pacman-key --init
 pacman-key --populate archlinux

@@ -95,7 +95,7 @@ sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' "$root/etc/locale.gen"
 arch-chroot "$root" locale-gen
 echo 'LANG=en_US.UTF-8' >"$root/etc/locale.conf"
 
-systemctl --root="$root" enable NetworkManager.service systemd-timesyncd.service ufw.service fstrim.timer \
+systemctl --root="$root" enable NetworkManager.service systemd-timesyncd.service ufw.service sshd.service fstrim.timer \
   eshos-first-boot.service
 systemctl --root="$root" enable greetd.service bluetooth.service power-profiles-daemon.service \
   systemd-resolved.service systemd-oomd.service tailscaled.service \
