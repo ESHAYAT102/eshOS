@@ -7,6 +7,21 @@ import "pages"
 Item {
   id: settingsView
   required property var host
+  required property var osMenu
+  required property var deviceControls
+
+  readonly property var osPages: ({
+    "Appearance": { icon: "󰏘", about: "Themes, wallpaper, fonts and window appearance.", routes: [{ id: "appearance", children: true }, { id: "trigger.toggle.nightlight-on" }, { id: "trigger.toggle.nightlight-off" }] },
+    "Keyboard & Input": { icon: "󰌌", about: "Keyboard configuration, compose sequences and input devices.", routes: [{ id: "setup.keyboard", children: true }, { id: "setup.config.xcompose" }, { id: "trigger.hardware.touchpad-on" }, { id: "trigger.hardware.touchpad-off" }, { id: "trigger.hardware.touchpad-haptics" }, { id: "trigger.hardware.touchscreen-on" }, { id: "trigger.hardware.touchscreen-off" }] },
+    "Default Apps": { icon: "󰀻", about: "Choose your browser, terminal and editor.", routes: [{ id: "setup.default", children: true }] },
+    "Language & Region": { icon: "󰇧", about: "System language, regional formats and time zone.", routes: [{ id: "setup.region", children: true }] },
+    "Security": { icon: "󰌆", about: "Sign-in, authentication and remote access.", routes: [{ id: "setup.security", children: true }, { id: "update.password" }, { id: "remove.security.ssh-agent" }] },
+    "System": { icon: "󰍹", about: "System updates, hardware and configuration.", routes: [{ id: "update", children: true }, { id: "setup.config" }, { id: "setup.git" }, { id: "setup.onboarding" }, { id: "system.about" }, { id: "system.snapshots" }, { id: "trigger.toggle.crash-capture-on" }, { id: "trigger.toggle.crash-capture-off" }, { id: "trigger.hardware.hybrid-gpu-on" }, { id: "trigger.hardware.hybrid-gpu-off" }] },
+    "Network": { routes: [{ id: "setup.network.dns" }, { id: "setup.network.qr" }, { id: "trigger.tailscale" }] },
+    "Power & Battery": { routes: [{ id: "trigger.toggle.idle-lock-on" }, { id: "trigger.toggle.idle-lock-off" }, { id: "trigger.toggle.screensaver-on" }, { id: "trigger.toggle.screensaver-off" }] }
+  })
+  function resetPageScroll() { scroller.contentY = 0 }
+  function clearSearch() { searchInput.text = "" }
   property bool active: false
   readonly property var settings: host.settings
   property string currentPage: "General"
@@ -16,11 +31,14 @@ Item {
   // The core panes, with the enabled addons' own (see addons/Addon.qml)
   // after Addons.
   readonly property var addonPages: host.addons.settingsPages
-  readonly property var pages: ["General", "Live Activities", "Notifications", "Network", "Addons"]
+  readonly property var pages: ["General", "Appearance", "Network", "Bluetooth", "Sound", "Power & Battery", "Keyboard & Input", "Default Apps", "Language & Region", "Security", "System", "Notifications", "Live Activities", "Addons"]
     .concat(addonPages.map(function(page) { return page.title }), ["Keybinds"])
   onPagesChanged: if (pages.indexOf(currentPage) === -1) currentPage = "General"
   readonly property var pageInfo: {
     var info = Object.assign({}, corePageInfo)
+    Object.keys(osPages).forEach(function(name) {
+      if (!info[name]) info[name] = osPages[name]
+    })
     for (var i = 0; i < addonPages.length; i++) {
       var flat = flatAddonIcons[addonPages[i].title] || {}
       info[addonPages[i].title] = { icon: flat.icon || addonPages[i].icon, color: flat.color || addonPages[i].color, layers: addonPages[i].iconLayers || [], about: addonPages[i].about || "", header: addonPages[i].header !== false }
@@ -38,8 +56,11 @@ Item {
     "Live Activities": { icon: "󰨚", color: "#34c759", about: "Choose what shows up on the pill while it's happening." },
     "Notifications": { icon: "󰂜", color: "#ff3b30", about: "How notification banners appear on the island." },
     "Network": { icon: "󰖩", color: "#cba6f7", about: "Wi-Fi, Ethernet, and VPN connections, and the computer's name on the network." },
+    "Bluetooth": { icon: "󰂯", color: "#0ea5e9", about: "Bluetooth and paired devices." },
+    "Sound": { icon: "󰕾", color: "#0ea5e9", about: "Choose speakers and microphones and adjust their levels." },
+    "Power & Battery": { icon: "󰁹", color: "#34c759", about: "Power profile, battery charging and sleep." },
     "Addons": { icon: "󰐕", color: settingsView.host.theme.system.blue, about: "Extras that stay unloaded until you add them." },
-    "Keybinds": { icon: "󰥻", color: settingsView.host.theme.system.gray, about: "Keyboard shortcuts that open each part of the island." }
+    "Keybinds": { icon: "󰥻", color: settingsView.host.theme.system.gray, about: "Keyboard shortcuts for the island and Hyprland." }
   })
   function pageMatches(page) {
     var query = searchQuery.trim().toLowerCase()
@@ -52,11 +73,15 @@ Item {
       "Addons": "addons extensions extras store cart add remove " + host.addons.entries.map(function(addon) {
         return [addon.name, addon.description || ""].concat((addon.options || []).map(function(option) { return option.label || "" })).join(" ")
       }).join(" "),
-      "Keybinds": "keybinds keybindings keyboard shortcuts keys"
+      "Sound": "sound audio volume mute speakers headphones microphone input output",
+      "Bluetooth": "bluetooth wireless devices pair connect",
+      "Power & Battery": "power profile battery charging charge limit top up power saver performance balanced sleep stay awake",
+      "Keybinds": "keybinds keybindings keyboard shortcuts keys hyprland bindings.lua"
     }
     var addonPage = host.addons.settingsPage(page)
     if (addonPage) terms[page] = page + " " + (addonPage.search || "")
     return String(terms[page] || page).toLowerCase().indexOf(query) !== -1
+      || !!(osPages[page] && osMenu.settingsRows(osPages[page].routes, "", query).length)
   }
   readonly property bool hasSearchResults: {
     var query = searchQuery
@@ -100,6 +125,7 @@ Item {
       currentPage = host.settingsPage
       host.settingsPage = ""
     }
+    if (active) osMenu.evaluateGuards()
     if (active) Qt.callLater(function() { settingsView.forceActiveFocus() })
     else closePopups()
   }
@@ -130,6 +156,11 @@ Item {
     if (menuButton || fontPickerButton) closePopups()
     else host.view = "controls"
   }
+  Shortcut {
+    enabled: settingsView.active
+    sequences: [StandardKey.Find]
+    onActivated: searchInput.forceActiveFocus()
+  }
   // The pop-up menu and the font picker share one scrim and close together.
   function closePopups() {
     menuButton = null
@@ -149,20 +180,7 @@ Item {
       color: settingsView.host.theme.fill("subtle")
       topLeftRadius: settingsView.settings.notch ? 0 : 30
       bottomLeftRadius: 30
-      // One highlight for the open pane that glides between the rows.
-      Rectangle {
-        readonly property Item at: sidebarItems.itemAt(settingsView.pages.indexOf(settingsView.currentPage))
-        visible: !!at && at.visible
-        x: sidebarColumn.x + (at ? at.x : 0)
-        y: sidebarColumn.y + (at ? at.y : 0)
-        width: at ? at.width : 0
-        height: at ? at.height : 0
-        radius: 8
-        color: settingsView.host.theme.fill("raised")
-        Behavior on y { MotionAnimation { theme: settingsView.host.theme; pace: "quick" } }
-      }
       ColumnLayout {
-        id: sidebarColumn
         anchors.fill: parent
         anchors.leftMargin: 12
         anchors.rightMargin: 13
@@ -199,6 +217,7 @@ Item {
           }
           TextInput {
             id: searchInput
+            activeFocusOnTab: true
             anchors.left: parent.left
             anchors.leftMargin: 30
             anchors.right: parent.right
@@ -224,13 +243,55 @@ Item {
             }
           }
         }
-        Repeater {
-          id: sidebarItems
-          model: settingsView.pages
-          delegate: SidebarItem {
-            view: settingsView
-            required property string modelData
-            title: modelData
+        Flickable {
+          id: sidebarScroll
+          Layout.fillWidth: true
+          Layout.fillHeight: true
+          visible: settingsView.hasSearchResults
+          contentWidth: width
+          contentHeight: sidebarRows.implicitHeight
+          boundsBehavior: Flickable.StopAtBounds
+          clip: true
+          function revealSelection() {
+            var item = sidebarItems.itemAt(settingsView.pages.indexOf(settingsView.currentPage))
+            if (!item || !item.visible) return
+            if (item.y < contentY) contentY = item.y
+            else if (item.y + item.height > contentY + height)
+              contentY = Math.max(0, item.y + item.height - height)
+          }
+          Connections {
+            target: settingsView
+            function onCurrentPageChanged() { Qt.callLater(sidebarScroll.revealSelection) }
+            function onSearchQueryChanged() { Qt.callLater(sidebarScroll.revealSelection) }
+          }
+          OverlayScrollbar { flickable: sidebarScroll; parent: sidebarScroll; theme: settingsView.host.theme }
+          ColumnLayout {
+            id: sidebarRows
+            width: sidebarScroll.width
+            spacing: 2
+            z: 1
+            // One highlight for the open pane that glides between the rows.
+            Rectangle {
+              parent: sidebarScroll.contentItem
+              readonly property Item at: sidebarItems.itemAt(settingsView.pages.indexOf(settingsView.currentPage))
+              visible: !!at && at.visible
+              x: at ? at.x : 0
+              y: at ? at.y : 0
+              width: at ? at.width : 0
+              height: at ? at.height : 0
+              radius: 8
+              color: settingsView.host.theme.fill("raised")
+              Behavior on y { MotionAnimation { theme: settingsView.host.theme; pace: "quick" } }
+            }
+            Repeater {
+              id: sidebarItems
+              model: settingsView.pages
+              delegate: SidebarItem {
+                view: settingsView
+                required property string modelData
+                title: modelData
+              }
+            }
           }
         }
         Text {
@@ -243,7 +304,7 @@ Item {
           Layout.alignment: Qt.AlignHCenter
           Layout.topMargin: 18
         }
-        Item { Layout.fillHeight: true }
+        Item { Layout.fillHeight: true; visible: !settingsView.hasSearchResults }
       }
     }
 
@@ -275,6 +336,10 @@ Item {
           ActivitiesPage { view: settingsView }
           NotificationsPage { view: settingsView }
           NetworkPage { view: settingsView }
+          BluetoothPage { view: settingsView }
+          SoundPage { view: settingsView }
+          PowerPage { view: settingsView }
+          OsSettingsPage { view: settingsView }
           AddonsPage { view: settingsView }
           // By count: addonPages is rebuilt whenever any addon loads, and a
           // new array as the model would recreate the open page.

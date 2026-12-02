@@ -286,6 +286,27 @@ ListPicker {
     return !!(entry && disabledResults[entry.id])
   }
 
+  // The Settings pane uses the same entries, guards and providers as the menu.
+  function settingsRows(routes, branch, query) {
+    var q = String(query || "").trim()
+    var rows = []
+    for (var i = 0; i < itemOrder.length; i++) {
+      var entry = MenuModel.item(items_, itemOrder[i])
+      if (!entry) continue
+      var inScope = branch && !q ? entry.parent === branch : routes.some(function(route) {
+        if (route.children) return q ? MenuModel.isDescendantOf(items_, entry.id, route.id) : entry.parent === route.id
+        return entry.id === route.id || (q && MenuModel.isDescendantOf(items_, entry.id, route.id))
+      })
+      if (!inScope) continue
+      var titleMatches = entry.title && entry.title.toLowerCase().indexOf(q.toLowerCase()) !== -1
+      if (q && !titleMatches && !MenuModel.matchesQuery(entry, q, true)) continue
+      if (!isVisible(entry)) continue
+      var detail = q ? MenuModel.parentPathFor(items_, entry.id) : entry.description
+      rows.push(displayRow(entry, detail, entry.order))
+    }
+    return rows
+  }
+
   function fuzzyFill(results, misses, q) {
     var words = function(entry) { return (entry.aliases || []).concat(entry.searchTerms || [], [entry.id.split(".").pop()]) }
     return FuzzySearch.fill(results, misses, q, {

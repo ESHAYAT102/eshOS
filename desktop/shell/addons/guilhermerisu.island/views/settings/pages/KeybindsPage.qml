@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Io
 import "../controls"
 
@@ -19,7 +20,11 @@ ColumnLayout {
   // opens; recording and a pending conflict end when it closes.
   readonly property bool shown: view.active && (view.currentPage === "Keybinds" || view.currentPage === "Addons")
   onShownChanged: {
-    if (shown) { shortcutList.running = true; boundList.running = true }
+    if (shown) {
+      shortcutList.running = true
+      boundList.running = true
+      if (scope === "system") sourceList.running = true
+    }
     else { stopRecording(); cancelPending() }
   }
   Component.onDestruction: if (recordingId !== "") submapReset.running = true
@@ -32,6 +37,25 @@ ColumnLayout {
   property string pendingKeys: ""
   property string pendingConflict: ""
   property var setQueue: []
+  property string scope: "island"
+  property string systemFilter: ""
+  property var editableKeys: []
+  property string systemError: ""
+  readonly property string systemHelper: view.host.setup.companionDir + "/system-bindings.py"
+  readonly property string systemFile: view.host.home + "/.config/hypr/bindings.lua"
+  readonly property var systemRows: {
+    if (scope !== "system") return []
+    var terms = systemFilter.trim().toLowerCase().split(/\s+/)
+    return liveBindings.filter(function(binding) {
+      if (!editableKeys.includes(binding.keys)) return false
+      var searchable = [page.shortcutText(binding.keys), binding.description, binding.command].join(" ").toLowerCase()
+      return terms.every(function(term) { return searchable.includes(term) })
+    }).map(function(binding) {
+      var editable = liveBindings.filter(function(other) { return other.keys === binding.keys }).length === 1
+      return { id: "system:" + binding.keys, keys: binding.keys,
+        label: binding.description || binding.command || binding.keys, editable: editable }
+    })
+  }
 
   Process {
     id: shortcutList
@@ -68,6 +92,32 @@ ColumnLayout {
       }
     }
   }
+  Process {
+    id: sourceList
+    command: ["python3", page.systemHelper, "list", page.systemFile]
+    stdout: StdioCollector {
+      onStreamFinished: page.editableKeys = text.trim().split("\n").filter(function(key) { return key !== "" })
+    }
+  }
+  Process {
+    id: systemSet
+    stderr: StdioCollector { id: systemSetError }
+    onExited: function(code) {
+      page.systemError = code === 0 ? "" : (systemSetError.text.trim() || "Couldn’t save the shortcut.")
+      sourceList.running = true
+      boundList.running = true
+    }
+  }
+  FileView {
+    path: page.systemFile
+    watchChanges: page.shown && page.scope === "system"
+    printErrors: false
+    onFileChanged: {
+      reload()
+      sourceList.running = true
+    }
+  }
+
   Process { id: submapEnter; command: ["hyprctl", "dispatch", "hl.dsp.submap(\"island-record\")"] }
   Process { id: submapReset; command: ["hyprctl", "dispatch", "hl.dsp.submap(\"reset\")"] }
   Timer {
@@ -103,6 +153,7 @@ ColumnLayout {
 
   function startRecording(id) {
     cancelPending()
+    systemError = ""
     recordingId = id
     recordHint = ""
     submapEnter.running = true
@@ -120,6 +171,18 @@ ColumnLayout {
   function captured(keys) {
     var id = recordingId
     stopRecording()
+    if (id.startsWith("system:")) {
+      var old = id.slice("system:".length)
+      if (old === keys) return
+      var conflict = liveBindings.find(function(binding) { return binding.keys === keys })
+      if (conflict) {
+        systemError = "Already in use: " + (conflict.description || keys)
+        return
+      }
+      systemSet.command = ["python3", systemHelper, "set", systemFile, old, keys]
+      systemSet.running = true
+      return
+    }
     var own = shortcuts.filter(function(e) { return e.id === id })[0]
     var used = liveBindings.filter(function(b) {
       return b.keys === keys && (!own || b.command !== own.command)
@@ -191,8 +254,82 @@ ColumnLayout {
     return page.shortcuts.filter(function(e) { return e.addon === "" && section.ids.indexOf(e.id) !== -1 })
   }
 
+  function selectScope(scope) {
+    if (scope === page.scope) return
+    page.stopRecording()
+    page.cancelPending()
+    page.scope = scope
+    page.view.resetPageScroll()
+    if (scope === "system") {
+      boundList.running = true
+      sourceList.running = true
+    }
+  }
+
+  SettingsSegmented {
+    view: page.view
+    activeFocusOnTab: true
+    border.width: activeFocus ? 1 : 0
+    border.color: page.view.accent
+    options: [{ label: "Island", value: "island" }, { label: "System", value: "system" }]
+    value: page.scope
+    onPicked: function(scope) { page.selectScope(scope) }
+    Keys.onLeftPressed: page.selectScope("island")
+    Keys.onRightPressed: page.selectScope("system")
+  }
+
+  SettingsGroup {
+    view: page.view
+    visible: page.scope === "system"
+    footer: page.systemError
+    SettingsRow {
+      view: page.view
+      label: "Hyprland bindings"
+      detail: "~/.config/hypr/bindings.lua"
+      icon: "󰥻"
+      SettingsButton {
+        view: page.view
+        label: "Edit bindings.lua"
+        onClicked: {
+          page.view.host.view = "rest"
+          Quickshell.execDetached(["eshos-launch-editor", page.systemFile])
+        }
+      }
+    }
+    SettingsRow {
+      view: page.view
+      label: "Filter shortcuts"
+      last: true
+      SettingsTextField {
+        view: page.view
+        placeholder: "Action or keys"
+        value: page.systemFilter
+        onEdited: function(text) { page.systemFilter = text }
+      }
+    }
+  }
+
+  SettingsGroup {
+    view: page.view
+    visible: page.scope === "system"
+    title: "Active system shortcuts"
+    footer: page.systemRows.length ? "" : boundList.running ? "Loading shortcuts…" : "No shortcuts found."
+    Repeater {
+      model: page.systemRows
+      delegate: ShortcutRow {
+        required property var modelData
+        required property int index
+        view: page.view
+        keybinds: page
+        entry: modelData
+        editable: modelData.editable && !systemSet.running
+        last: index === page.systemRows.length - 1
+      }
+    }
+  }
+
   Repeater {
-    model: page.shortcutSections
+    model: page.scope === "island" ? page.shortcutSections : []
     delegate: SettingsGroup {
       id: section
       view: page.view
@@ -217,6 +354,7 @@ ColumnLayout {
   }
 
   RowLayout {
+    visible: page.scope === "island"
     Layout.fillWidth: true
     SettingsButton { view: page.view; label: "Restore Defaults"; onClicked: page.restoreDefaults() }
     Item { Layout.fillWidth: true }
@@ -260,13 +398,14 @@ ColumnLayout {
       if (name === "") { showHeld(event.modifiers | recorder.modifierFor(event.key)); return }
       var mods = heldMods(event.modifiers)
       if (name === "ESCAPE" && mods.length === 0) { page.stopRecording(); return }
-      if ((name === "BACKSPACE" || name === "DELETE") && mods.length === 0) {
+      var system = page.recordingId.startsWith("system:")
+      if (!system && (name === "BACKSPACE" || name === "DELETE") && mods.length === 0) {
         var id = page.recordingId
         page.stopRecording()
         page.setShortcut(id, "")
         return
       }
-      if (mods.length === 0 && !/^F\d+$/.test(name)) { page.recordHint = "Add a Modifier"; return }
+      if (!system && mods.length === 0 && !/^F\d+$/.test(name)) { page.recordHint = "Add a Modifier"; return }
       page.captured(mods.concat([name]).join(" + "))
     }
   }

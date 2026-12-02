@@ -189,7 +189,7 @@ Item {
     host: views.host
     viewName: "menu"
     fixedWidth: 520
-    EshosMenu { host: views.host; launcher: appLauncher; active: menuSurface.active; anchors.fill: parent }
+    EshosMenu { id: menuView; host: views.host; launcher: appLauncher; active: menuSurface.active; anchors.fill: parent }
   }
 
   // A tray app's menu, opened from the hover capsules (see HoverCapsules)
@@ -227,7 +227,7 @@ Item {
     fixedWidth: 780
     // SettingsView pads itself, so its sidebar can run to the island's edge.
     padding: 0
-    SettingsView { host: views.host; active: settingsSurface.active; anchors.fill: parent }
+    SettingsView { host: views.host; osMenu: menuView; deviceControls: controlCenter.controls; active: settingsSurface.active; anchors.fill: parent }
   }
 
   Surface {

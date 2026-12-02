@@ -17,6 +17,7 @@ Item {
   required property var keybinds
   property var entry: ({})
   property bool last: false
+  property bool editable: true
   property int indent: 0
   property string detail: ""
   property bool boxed: false
@@ -183,7 +184,7 @@ Item {
       id: keysMouse
       anchors.fill: parent
       // Still drawn while it fades out under Cancel and Replace; not clickable.
-      enabled: !shortcutRow.asking
+      enabled: shortcutRow.editable && !shortcutRow.asking
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       onClicked: shortcutRow.recording ? shortcutRow.keybinds.stopRecording() : shortcutRow.keybinds.startRecording(shortcutRow.entry.id)
