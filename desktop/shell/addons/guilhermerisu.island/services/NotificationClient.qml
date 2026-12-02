@@ -202,18 +202,16 @@ Item {
     proc.running = true
   }
 
-  // Takes the user to where a notification came from. One still on screen
-  // (`live`) is invoked through the companion: its default action, or else the
-  // sending app's window. One only in the history has nothing left to invoke,
-  // so the sending app's window is focused here.
+  // Pass only the key so the daemon can resolve the actual sender and handle
+  // a banner that expired between drawing the row and clicking it.
+  function openFromCenter(row) {
+    Quickshell.execDetached(["eshos-shell", "island-notifications", "openFromCenter", key(row)])
+  }
+
   function open(row, live) {
     if (live || row.isActive) command("invokeKey", row)
-    else if (row.app) {
-      focusProc.command = ["eshos-hyprland-focus-app", String(row.app)]
-      focusProc.startDetached()
-    }
+    else openFromCenter(row)
   }
-  Process { id: focusProc }
 
   function clearAll() {
     history = []

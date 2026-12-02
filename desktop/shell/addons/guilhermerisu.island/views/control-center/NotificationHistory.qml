@@ -257,7 +257,7 @@ ColumnLayout {
           // Closes the control center first, so the app's window gets the keyboard.
           onClicked: {
             history.center.host.view = "rest"
-            history.center.host.notifications.open(note.modelData, false)
+            history.center.host.notifications.openFromCenter(note.modelData)
           }
         }
         // The notification's image or app icon; the banner's accent bell

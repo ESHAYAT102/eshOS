@@ -1118,14 +1118,54 @@ Item {
 
   // By address, because a class is not an identity.
   function focusWindow(win) {
-    if (!win) return
-    if (!/^0x[0-9a-f]+$/i.test(String(win.address || ""))) return
+    if (!win || !/^0x[0-9a-f]+$/i.test(String(win.address || ""))) return false
     Hyprland.dispatch('hl.dsp.focus({window = hl.get_window("address:' + win.address + '")})')
+    return true
+  }
+
+  function openOrigin(row, live) {
+    var host = Markup.isBrowser(row.app) && Markup.hostname(row.source)
+    if (host) {
+      if (focusWindow(windowForSource(host))) return true
+      return Security.openExternalUrl("https://" + host + "/")
+    }
+    // A stored PID may have been reused since the notification arrived.
+    var win = (live ? windowForPid(row.senderPid) : null) || windowForSource(row.source)
+    if (focusWindow(win)) return true
+    if (live && row.link && Security.openExternalUrl(row.link)) return true
+
+    // Use desktop entries to resolve display names to application classes.
+    // The notification supplies a name, never a command to launch from history.
+    var name = String(row.app || "").trim().toLowerCase()
+    if (!name) return false
+    var entries = DesktopEntries.applications.values
+    var app = entries.find(function(entry) {
+      return String(entry.name || "").toLowerCase() === name
+        || String(entry.id || "").toLowerCase() === name
+    })
+    if (!app) return focusWindow(windowForSource(name))
+    var windows = openWindows().filter(function(window) {
+      var cls = window.wmClass.toLowerCase()
+      return cls === String(app.id || "").toLowerCase()
+        || cls === String(app.startupClass || "").toLowerCase()
+    })
+    if (!focusWindow(mostRecent(windows))) app.execute()
+    return true
+  }
+
+  function activateFromCenter(key) {
+    if (rowIndexFor(key) >= 0) {
+      activate(key, true, true)
+      return true
+    }
+    // The feed may still call a card live for the tick in which it expires.
+    var row = currentHistory().find(function(entry) { return entry.key === key })
+    return !!row && openOrigin(row, false)
   }
 
   // A click: eshOS's own --exec command first, then the sender's default
   // action, then its window, then its site.
-  function activate(key, instant) {
+  function activate(key, instant, fromCenter) {
     var at = rowIndexFor(key)
     var row = at >= 0 ? toasts.get(at) : null
     var argv = Security.parseExecArgv(row ? row.execArgv : "")
@@ -1138,7 +1178,8 @@ Item {
     }
 
     var handled = invokeSenderAction(key, "default")
-    if (!handled && row) {
+    if (!handled && row && fromCenter) openOrigin(row, true)
+    else if (!handled && row) {
       // Source first, link last: a Slack message quoting a link is still a
       // Slack notification, and that link is clickable in its text.
       var win = windowForPid(row.senderPid) || windowForSource(row.source)

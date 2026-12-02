@@ -241,6 +241,12 @@ Item {
       return "ok"
     }
 
+    function openFromCenter(key: string): string {
+      if (service.core && typeof service.core.activateFromCenter === "function")
+        return service.core.activateFromCenter(key) ? "ok" : "none"
+      return invokeKey(key)
+    }
+
     // Button n (from 1) of a banner, as it is listed in the feed.
     function runDeed(key: string, n: int): string {
       if (!service.core) return "none"
