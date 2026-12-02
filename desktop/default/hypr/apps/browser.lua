@@ -19,19 +19,18 @@ local function float_little_zen(window)
   local title, suffix = window.title or "", " — Little Zen"
   if title ~= "Little Zen" and title:sub(-#suffix) ~= suffix then return end
   little_zen_seen[window.address] = true
-  if window.floating then return end
-  hl.dispatch(hl.dsp.window.float({ action = "set", window = window }))
-  -- A loop later, once it floats at the size Zen asked for. That size suits a
-  -- large screen, so keep it within this one, then center it.
+  if not window.floating then
+    hl.dispatch(hl.dsp.window.float({ action = "set", window = window }))
+  end
+  -- Wait for the floating size before applying the preview width and centering.
   hl.timer(function()
     local monitor, size = window.monitor, window.size
     if not (monitor and size) then return end
     local width, height = monitor.width / monitor.scale, monitor.height / monitor.scale
     if monitor.transform % 2 == 1 then width, height = height, width end
-    local fit_width, fit_height = math.floor(width * 0.75), math.floor(height * 0.85)
-    if size.x > fit_width or size.y > fit_height then
-      hl.dispatch(hl.dsp.window.resize({ x = math.min(size.x, fit_width), y = math.min(size.y, fit_height), window = window }))
-    end
+    local preview_width = math.floor(width * 0.84 + 0.5)
+    local preview_height = math.min(size.y, math.floor(height * 0.85))
+    hl.dispatch(hl.dsp.window.resize({ x = preview_width, y = preview_height, window = window }))
     hl.dispatch(hl.dsp.window.center({ window = window }))
   end, { timeout = 1, type = "oneshot" })
 end
