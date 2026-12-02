@@ -162,7 +162,6 @@
   "setup.network.dns.custom": {"icon":"","label":"Custom","checked":"[[ \"$(eshos-dns)\" == \"Custom\" ]]","action":"eshos-launch-floating-terminal-with-presentation 'eshos-dns Custom'"},
   "setup.network.hostname": {"icon":"󰌢","label":"Hostname","action":"eshos-launch-floating-terminal-with-presentation eshos-setup-hostname"},
   "setup.network.qr": {"icon":"󰐲","label":"QR Code","aliases":["wifi-qr"],"when":"eshos-network-wifi-connected","action":"eshos-shell shell summon eshos.wifiqr"},
-  "install.apps": {"icon":"󰀻","label":"Recommended Apps","aliases":["apps","choose apps"],"action":"eshos-onboarding open apps"},
   "install.package": {"icon":"󰣇","label":"Package","action":"eshos-launch-on-notch eshos-pkg-install"},
   "install.ai": {"icon":"󱚤","label":"AI"},
   "install.cli": {"icon":"","label":"CLI"},

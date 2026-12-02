@@ -60,6 +60,17 @@ fi
 
 eshos-hook post-update
 
-(( release_status == 0 )) || exit "$release_status"
+# New shell files only take effect in a fresh shell. Detached, because the
+# terminal this runs in may be a child of the shell being restarted.
+restart_shell() {
+  printf '\nRestarting the shell...\n'
+  setsid -f eshos-restart-shell >/dev/null 2>&1 </dev/null || true
+}
+
+if (( release_status )); then
+  restart_shell
+  exit "$release_status"
+fi
 
 printf '\nAll updates finished.\n'
+restart_shell
