@@ -21,7 +21,7 @@ ListPicker {
     : MenuModel.pathFor(items_, activeMenu)
   emptyText: "Nothing matches"
   rowHeight: 46
-  visibleRows: 9
+  visibleRows: activeMenu === "root" && query.trim() === "" ? 10 : 9
   items: rows
   onChosen: function(entry) { if (entry && entry.addonRow) entry.run(); else activate(entry) }
   onKeyFilter: function(event) {
