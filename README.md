@@ -6,7 +6,7 @@
 
 <a href="https://eshos.eshayat.com/download"><img src="docs/download.svg" alt="Download eshOS" width="240" height="54"></a>
 
-Version 2.6 · 4.2 GiB · x86_64 · [SHA-256](https://eshos.eshayat.com/download.sha256)<br>
+Version 2.7 · 4.2 GiB · x86_64 · [SHA-256](https://eshos.eshayat.com/download.sha256)<br>
 Installing erases the disk you select. [Read this first](#before-you-install).
 
 <img src="docs/screenshots/welcome.webp" alt="The eshOS welcome card on the desktop" width="900">

@@ -33,6 +33,8 @@ sof-firmware
 
 bluez
 bluez-utils
+# bt-agent, which bt-agent.service runs.
+bluez-tools
 brightnessctl
 ddcutil
 upower

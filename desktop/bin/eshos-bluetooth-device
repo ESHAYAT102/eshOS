@@ -38,6 +38,11 @@ case "$action" in
     ;;
   connect)
     power_on
+    # A device can be remembered (trusted) without ever having paired, as after
+    # a pairing that failed. A keyboard cannot connect that way: pair it first.
+    if [[ $(timeout 2s bluetoothctl info "$address" 2>/dev/null) == *"Paired: no"* ]]; then
+      timeout 20s bluetoothctl pair "$address" >/dev/null 2>&1 || true
+    fi
     trust_device
     timeout 20s bluetoothctl connect "$address" >/dev/null 2>&1 || true
     ;;
