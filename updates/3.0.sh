@@ -1,6 +1,7 @@
 #!/usr/bin/bash
 # eshOS 3.0
 # - The power button opens the same power menu as SUPER + Escape.
+# - The LocalSend window is a little taller, so it no longer scrolls. A size you changed yourself is left alone.
 set -euo pipefail
 
 # put <mode> <file>: replaces it with what is on stdin.
@@ -159,3 +160,16 @@ end)
 
 o.bind("SUPER + CTRL + L", "Lock system", "eshos-system-lock")
 ESHOS_FILE
+
+# A taller LocalSend window: only eshOS's own line, and only at its old size.
+old='^(o\.window\("org\.localsend\.localsend_app", \{ float = true, size = \{ 450, )500( \}, center = true \}\))$'
+new='\1540\2'
+sed -i -E "s/$old/$new/" /etc/skel/.config/hypr/looknfeel.lua
+# The owner allowed the same change in home folders.
+while IFS=: read -r user _ uid _ _ home _; do
+  ((uid >= 1000 && uid < 60000)) || continue
+  conf=$home/.config/hypr/looknfeel.lua
+  [[ -f $conf ]] || continue
+  runuser -u "$user" -- sed -i --follow-symlinks -E "s/$old/$new/" "$conf" ||
+    echo "Could not update $conf; leaving it as it is."
+done < <(getent passwd)
