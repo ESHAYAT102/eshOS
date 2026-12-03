@@ -15,10 +15,14 @@ fzf_args=(
   --color 'pointer:red,marker:red'
 )
 
-pkg_names=$(pacman -Qqe | fzf "${fzf_args[@]}")
+pkg_names=$(pacman -Qqe | fzf "${fzf_args[@]}") || exit 0
+[[ -n $pkg_names ]] || exit 0
+mapfile -t packages <<< "$pkg_names"
 
-if [[ -n $pkg_names ]]; then
-  # Convert newline-separated selections to space-separated for yay
-  echo "$pkg_names" | tr '\n' ' ' | xargs sudo pacman -Rns --noconfirm
-  eshos-show-done $?
-fi
+# A successful face scan can authorize sudo without a password prompt.
+# Confirm the selected packages before asking sudo to authenticate.
+gum confirm --default=false --affirmative "Remove" --negative "Cancel" \
+  "Remove these packages and their unused dependencies? ${packages[*]}" || exit 0
+
+sudo pacman -Rns --noconfirm -- "${packages[@]}"
+eshos-show-done $?
