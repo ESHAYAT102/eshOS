@@ -82,6 +82,10 @@ def published(version):
                           capture_output=True).returncode == 0
 
 
+def one_digit(version):
+    return re.fullmatch(r"[0-9]+\.[0-9]", version) is not None
+
+
 def listed():
     return [line.strip() for line in LIST.read_text().splitlines()
             if line.strip() and not line.startswith("#")]
@@ -90,6 +94,8 @@ def listed():
 def new(version, notes, sources):
     rules = runner()
     rules.number(version)
+    if not one_digit(version):
+        raise SystemExit(f"{version}: only one digit after the dot. After x.9 comes the next whole number.")
     versions = listed()
     # Machines skip anything not newer than what they have.
     newest = max([VERSION.read_text().strip(), *versions[-1:]], key=rules.number)
@@ -149,6 +155,8 @@ def check():
     except ValueError as error:
         problems.append(str(error))
     for version in versions:
+        if not one_digit(version):
+            problems.append(f"{version} has two digits after the dot")
         script = UPDATES / f"{version}.sh"
         if not script.is_file():
             problems.append(f"updates/{version}.sh is missing")

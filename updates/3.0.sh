@@ -1,5 +1,5 @@
 #!/usr/bin/bash
-# eshOS 2.10
+# eshOS 3.0
 # - The power button opens the same power menu as SUPER + Escape.
 set -euo pipefail
 

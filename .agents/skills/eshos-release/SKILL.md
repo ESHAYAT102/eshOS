@@ -54,6 +54,8 @@ delivers that change.
 ## 2. Write the release
 
 Pick the next version after the last line of `updates/releases` (after 1.0 comes 1.1).
+**Never two digits after the dot:** after x.9 comes the next whole number
+(after 2.9 comes 3.0, not 2.10). The owner requires this.
 Run from the repository root:
 
 ```bash
