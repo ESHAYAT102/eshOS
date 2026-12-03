@@ -43,8 +43,12 @@ if [ -n "$session" ] && [ "$(cat "/proc/$session/comm" 2>/dev/null)" = session ]
   # Tells the session not to start the splash again (see session).
   touch "$run/stopping"
   signal_splash TERM sway
+  # In the real root sway usually cannot exit cleanly (see above) and gets
+  # killed below, so waiting long for it only delays the desktop.
+  wait=30
+  [ -e /etc/initrd-release ] || wait=5
   i=0
-  while kill -0 "$session" 2>/dev/null && [ "$i" -lt 30 ]; do
+  while kill -0 "$session" 2>/dev/null && [ "$i" -lt "$wait" ]; do
     sleep 0.1
     i=$((i + 1))
   done

@@ -160,6 +160,13 @@ case ${1:-} in
     case $backend in
     limine) rebuild_limine "${kernels[@]}" || status=1 ;;
     systemd-boot) rebuild_systemd_boot "${kernels[@]}" || status=1 ;;
+    # eshOS's installer sets up Limine by itself, without limine-entry-tool,
+    # and boots the images mkinitcpio's presets write.
+    none)
+      if [[ -f ${ESHOS_BOOT_LIMINE_CONF:-/boot/limine.conf} ]]; then
+        "$MKINITCPIO" -P || status=1
+      fi
+      ;;
     esac
   done
   if ((status == 0 && ${#kernels[@]} == 0)); then
