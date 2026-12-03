@@ -62,6 +62,11 @@ ShellRoot {
 
   property var defaultsConfig: builtinShellConfig
   property var shellConfig: builtinShellConfig
+  property bool defaultsConfigResolved: false
+  property bool userConfigResolved: false
+  property bool initialPluginScanFinished: false
+  // Wait for bar selection to settle before mapping either bar on startup.
+  readonly property bool barSelectionReady: defaultsConfigResolved && userConfigResolved && initialPluginScanFinished
   // shell.json has text the shell could not use; persisting would replace it with defaults.
   property bool userConfigUnreadable: false
   property bool pluginReloading: false
@@ -147,10 +152,14 @@ ShellRoot {
     path: shell.defaultsPath
     watchChanges: true
     printErrors: false
-    onLoaded: shell.loadDefaults(text())
+    onLoaded: {
+      shell.loadDefaults(text())
+      shell.defaultsConfigResolved = true
+    }
     onLoadFailed: function(error) {
       console.warn("default shell.json load failed: " + error + " path=" + shell.defaultsPath)
       shell.loadDefaults("")
+      shell.defaultsConfigResolved = true
     }
     onFileChanged: reload()
   }
@@ -161,8 +170,12 @@ ShellRoot {
     watchChanges: true
     atomicWrites: true
     printErrors: false
-    onLoaded: shell.applyShellConfig()
-    onLoadFailed: function(error) { shell.applyShellConfig() }
+    function resolveConfig() {
+      shell.applyShellConfig()
+      shell.userConfigResolved = true
+    }
+    onLoaded: resolveConfig()
+    onLoadFailed: function(error) { resolveConfig() }
     onFileChanged: reload()
   }
 
@@ -265,7 +278,7 @@ ShellRoot {
   Loader {
     id: defaultBarLoader
 
-    active: shell.activeBarId === shell.defaultBarId
+    active: shell.barSelectionReady && shell.activeBarId === shell.defaultBarId
     sourceComponent: defaultBarComponent
     onLoaded: shell.configureBar(item, shell.barManifestFor(shell.defaultBarId))
     onActiveChanged: if (!active && shell.activeBarId !== shell.defaultBarId) shell.bar = null
@@ -274,7 +287,7 @@ ShellRoot {
   Loader {
     id: pluginBarLoader
 
-    active: !shell.pluginReloading && shell.activeBarId !== shell.defaultBarId && shell.activeBarSourceUrl !== ""
+    active: shell.barSelectionReady && !shell.pluginReloading && shell.activeBarId !== shell.defaultBarId && shell.activeBarSourceUrl !== ""
     source: shell.activeBarId !== shell.defaultBarId ? shell.activeBarSourceUrl : ""
     asynchronous: true
     onLoaded: shell.configureBar(item, shell.activeBarManifest)
@@ -1693,6 +1706,7 @@ ShellRoot {
       localPluginReloadTimer.restart()
     }
     function onScanFinished() {
+      shell.initialPluginScanFinished = true
       if (shell.pluginReloadPending) {
         shell.pluginReloadPending = false
         shell.pluginReloading = false
