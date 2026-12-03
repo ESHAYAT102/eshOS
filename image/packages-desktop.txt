@@ -83,6 +83,8 @@ openssh
 ghostty
 qmltermwidget
 nautilus
+# Space in Files previews the selected file.
+sushi
 gvfs-mtp
 gvfs-smb
 

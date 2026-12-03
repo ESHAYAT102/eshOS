@@ -112,6 +112,9 @@ echo 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' >"$root/etc/pacma
 # Keep eshOS's name when Arch's filesystem package is upgraded.
 sed -i 's/^#NoUpgrade *=.*/NoUpgrade = etc\/os-release etc\/issue/' "$root/etc/pacman.conf"
 grep -q '^NoUpgrade = etc/os-release' "$root/etc/pacman.conf"
+# Colored output, and Pac-Man as the progress bar.
+sed -i 's/^#Color$/Color\nILoveCandy/' "$root/etc/pacman.conf"
+grep -qx 'ILoveCandy' "$root/etc/pacman.conf"
 
 # New accounts start on the default theme: render it once, into the skeleton.
 arch-chroot "$root" env -i HOME=/etc/skel PATH=/usr/bin ESHOS_PATH=/usr/share/eshos ESHOS_THEME_HEADLESS=1 \
