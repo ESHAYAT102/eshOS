@@ -11,12 +11,5 @@ done_file=$HOME/.local/state/eshos/first-session-done
 gsettings set org.gnome.desktop.interface cursor-theme MacTahoe-cursors
 eshos-theme-set-gnome && eshos-theme-set-qt && eshos-theme-set-icons || exit 1
 
-# Better Horizon installs into the home folder, from the archive on this disk.
-horizon=/usr/share/eshos-better-horizon
-if [[ -d $horizon && ! -e $HOME/.local/bin/Better-Horizon ]]; then
-  BETTER_HORIZON_ARCHIVE=$horizon/archive.tar.gz BETTER_HORIZON_MANIFEST=$horizon/release.json \
-    sh "$horizon/install.sh" >/dev/null || echo "Better Horizon could not be installed." >&2
-fi
-
 mkdir -p "${done_file%/*}"
 touch "$done_file"

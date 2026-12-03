@@ -72,7 +72,6 @@ A new home folder holds only `code`, `Documents`, `Downloads`, `Music`,
 | Own tools | Argus, skate, skater |
 | Remote | Moonlight, Sunshine, mosh |
 | System | nwg-look |
-| Games | Better Horizon (`gitlab.com/eshayat/better-horizon`) |
 | Desktop | Voxtype, Tailscale, Vicinae, Glance (needs packaging) |
 
 No calculator app: the notch and Vicinae have one.
@@ -80,8 +79,6 @@ No calculator app: the notch and Vicinae have one.
 No Node. The JavaScript tools run on Bun; localterm,
 port-whisperer and yoinks expect Node, so test each one *(assumed to work)*.
 Argus and skater are built from `get.eshayat.com` when the ISO is built.
-Better Horizon's package is about 70 MB, needs Python, and its installer accepts
-a local archive for offline installs. Minecraft files are not included.
 
 ## Installer and ISO
 
