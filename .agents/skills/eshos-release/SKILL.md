@@ -21,6 +21,15 @@ commit or push only when the user asks for it.
 
 **Every push goes to both GitHub and GitLab** (step 6), releases or not.
 
+## The owner's taste comes first
+
+eshOS is an opinionated system: it looks and behaves the way its owner likes it.
+That comes before what would suit other people. It is open source so that anyone
+who likes it can use it without maintaining a system of their own. So ship the
+owner's choices as eshOS's defaults, and do not water them down to something
+neutral. This does not relax the rule below or the one about publishing only
+when asked.
+
 ## Never touch users' own files
 
 A release may change **only the files eshOS itself ships**. It must not edit,
