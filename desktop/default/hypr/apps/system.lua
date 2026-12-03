@@ -13,6 +13,9 @@ o.window(
 -- The image viewer floats over what it was opened from.
 o.window("^imv$", { tag = "+floating-window" })
 
+-- MPV fits the video to the screen. Center the resulting floating window.
+o.window("^mpv$", { float = true, center = true })
+
 -- The portal only ever shows dialogs — file pickers, screen shares, permission
 -- prompts — so every one of its windows belongs in the floating treatment,
 -- whatever the app that asked for it titled it.
