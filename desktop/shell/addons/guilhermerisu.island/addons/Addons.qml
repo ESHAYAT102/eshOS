@@ -138,6 +138,8 @@ Item {
         { rect: true, color: "#c7c7cc", x: 0.66, y: 0.75, width: 0.34, height: 0.05, radius: 0.5 }
       ],
       description: "Apps tray icons and menus" },
+    { id: "github", name: "Contributions", icon: "󰊤", color: "#24292f", default: true, source: "github/GithubAddon.qml",
+      description: "A year of GitHub and GitLab contributions as one graph (SUPER + G)" },
     { id: "tailscale", name: "Tailscale", icon: "󰌷", color: "#4f8ef7", default: true, source: "tailscale/TailscaleAddon.qml",
       description: "Your tailnet devices: who is online, their IPs and names (show tailscale)" },
     { id: "keyboard", name: "Keyboard Layout", icon: "󰌌", color: "#30b0c7", default: false, source: "keyboard/KeyboardAddon.qml",
