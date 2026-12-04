@@ -2,6 +2,8 @@
 
 - To ship a change to installed machines (a new update or release), follow
   [the eshos-release skill](.agents/skills/eshos-release/SKILL.md).
+- To publish a rebuilt installer ISO to Hugging Face, follow
+  [the eshos-iso-deploy skill](.agents/skills/eshos-iso-deploy/SKILL.md).
 - Commit or push only when the user asks: a pushed release script runs as root
   on every install.
 - Every push must go to both the GitHub repository (`origin`) and the GitLab one
