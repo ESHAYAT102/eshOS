@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 
 // Clawd, Claude Code's mascot, in pixels: a body with two tall eyes, an arm
 // each side, and four legs, on a 24 × 15 grid of `unit` pixels. It moves
@@ -17,6 +18,19 @@ Item {
   property real unit: 1
   implicitWidth: 24 * unit
   implicitHeight: 15 * unit
+
+  // Island zoom and fractional display scaling can round the two eyes
+  // differently. Align their horizontal edges to the output pixel grid.
+  readonly property real displayScale: QsWindow.window?.devicePixelRatio ?? Screen.devicePixelRatio
+  readonly property real pixelsPerUnit: {
+    let pixels = unit * displayScale
+    for (let item = clawd; item; item = item.parent)
+      pixels *= item.scale
+    return pixels
+  }
+  readonly property real eyeWidth: pixelsPerUnit > 0
+    ? unit * Math.max(1, Math.round(2 * pixelsPerUnit)) / pixelsPerUnit
+    : 2 * unit
 
   property int tick: 0
   onMoodChanged: { tick = 0; move = 0 }
@@ -110,7 +124,14 @@ Item {
   component Eye: Pixel {
     property int at: 0
     gx: at + clawd.eyeX
-    w: 2
+    x: {
+      const left = (gx + 1) * clawd.unit - width / 2
+      const pixels = clawd.pixelsPerUnit / clawd.unit
+      if (!(pixels > 0)) return left
+      const sceneLeft = parent.mapToItem(null, left, 0).x * clawd.displayScale
+      return left + (Math.round(sceneLeft) - sceneLeft) / pixels
+    }
+    width: clawd.eyeWidth
     color: clawd.eyeColor
     gy: clawd.blink ? 6 : clawd.squint ? 4 + clawd.eyeY : 3 + clawd.eyeY
     h: clawd.blink ? 1 : clawd.happy || clawd.squint ? 2 : 4
