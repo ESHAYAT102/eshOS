@@ -11,7 +11,4 @@ o.bind("SUPER + SHIFT + N", "Editor", { eshos = "editor" })
 o.bind("SUPER + ALT + RETURN", "Tmux", { eshos = "terminal-tmux" })
 o.bind("SUPER + CTRL + RETURN", "Herdr", { eshos = "terminal-herdr" })
 
-if o.cmd_present("lazydocker") then
-  o.bind("SUPER + SHIFT + D", "Docker", { tui = "eshos-launch-docker-tui" })
-end
 o.bind("SUPER + SHIFT + O", "Obsidian", [[eshos-app-or-choose obsidian eshos-launch-or-focus obsidian "uwsm app -- obsidian"]])
