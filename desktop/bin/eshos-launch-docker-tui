@@ -1,0 +1,9 @@
+#!/bin/bash
+
+# eshos:summary=Open LazyDocker with the access needed for the Docker socket
+
+if eshos-sudo-docker; then
+  exec sudo -H /usr/bin/lazydocker "$@"
+fi
+
+exec /usr/bin/lazydocker "$@"
