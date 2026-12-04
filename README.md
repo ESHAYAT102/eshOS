@@ -4,9 +4,9 @@
 
 **An Arch Linux system with a Hyprland desktop that lives in the island.**
 
-<a href="https://huggingface.co/datasets/esh-ayat/eshos/resolve/main/eshos.iso?download=true"><img src="docs/download.svg" alt="Download eshOS" width="240" height="54"></a>
+<a href="https://eshos.eshayat.com/download"><img src="docs/download.svg" alt="Download eshOS" width="240" height="54"></a>
 
-Version 3.3 · 4.1 GiB · x86_64 · [SHA-256](https://huggingface.co/datasets/esh-ayat/eshos/resolve/main/eshos.iso.sha256)<br>
+Version 3.3 · 4.1 GiB · x86_64 · [SHA-256](https://eshos.eshayat.com/download.sha256)<br>
 Installing erases the disk you select. [Read this first](#before-you-install).
 
 <img src="docs/screenshots/welcome.webp" alt="The eshOS welcome card on the desktop" width="900">
