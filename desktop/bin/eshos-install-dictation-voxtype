@@ -33,4 +33,4 @@ systemctl --user enable --now voxtype.service
 
 eshos-dictation-use voxtype
 eshos-restart-hyprctl
-eshos-notification-send -g  "$(eshos-i18n dictation.voxtypeReady)" "$(eshos-i18n dictation.hint)" -t 10000
+eshos-notification-send -g  "$(eshos-i18n dictation.voxtypeReady)" "Super + X" -t 10000

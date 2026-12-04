@@ -124,7 +124,7 @@ o.bind("SUPER + CTRL + ALT + E", "World clock", { panel = "eshos.elsewhen" })
 o.bind("SUPER + CTRL + N", "Network", { panel = "eshos.network" })
 o.bind("SUPER + CTRL + P", "Power", { panel = "eshos.power" })
 o.bind("SUPER + CTRL + X", "Agents", { panel = "eshos.agents" })
-o.bind("SUPER + SHIFT + T", "Activity", { tui = "btop" })
+o.bind("SUPER + SHIFT + T", "T3 Code", "uwsm-app -- gtk-launch t3code")
 
 -- The letters above name a panel; the numbers count them. 1 is the leftmost
 -- panel in the bar's right section, and a widget with no panel of its own (the

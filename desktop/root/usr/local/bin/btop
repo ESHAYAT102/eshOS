@@ -1,0 +1,28 @@
+#!/bin/bash
+
+for arg in "$@"; do
+  case $arg in
+    --themes-dir|--themes-dir=*|--config|-c) exec /usr/bin/btop "$@" ;;
+  esac
+done
+
+theme="$HOME/.local/state/eshos/current/theme/btop.theme"
+user_theme="${XDG_CONFIG_HOME:-$HOME/.config}/btop/themes/current.theme"
+runtime=${XDG_RUNTIME_DIR:-/run/user/$UID}
+themes_dir="$runtime/eshos-btop"
+
+# btop's shipped config selects "current". Expose the generated palette
+# under that name without replacing a theme the user already has.
+if [[ -r $theme && ! -e $user_theme && ! -L $user_theme && -d $runtime && -O $runtime ]] &&
+   /usr/bin/btop --help | grep -q -- '--themes-dir'; then
+  if mkdir -p -m700 "$themes_dir"; then
+    if [[ ! -L $themes_dir/current.theme ]]; then
+      ln -s -- "$theme" "$themes_dir/current.theme" 2>/dev/null || true
+    fi
+    if [[ $(readlink -- "$themes_dir/current.theme") == "$theme" ]]; then
+      exec /usr/bin/btop --themes-dir "$themes_dir" "$@"
+    fi
+  fi
+fi
+
+exec /usr/bin/btop "$@"

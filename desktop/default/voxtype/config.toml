@@ -11,7 +11,7 @@
 state_file = "auto"
 
 [hotkey]
-# Hotkeys are configured in Hyprland: hold Right Alt, or toggle with Alt + Space.
+# Dictation toggles with Super + X in Hyprland.
 enabled = false
 
 [audio]
