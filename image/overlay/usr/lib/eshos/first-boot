@@ -7,6 +7,14 @@ set -euo pipefail
 ufw limit 22/tcp comment eshos-sshd
 ufw allow 60000:61000/udp comment eshos-mosh
 
+# LocalSend finds and receives from devices on local networks and Tailscale.
+for proto in tcp udp; do
+  for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
+    ufw allow in proto "$proto" from "$net" to any port 53317 comment eshos-localsend
+  done
+  ufw allow in on tailscale0 to any port 53317 proto "$proto" comment eshos-localsend
+done
+
 # Each machine signs with its own pacman master key.
 pacman-key --init
 pacman-key --populate archlinux
