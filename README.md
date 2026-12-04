@@ -62,7 +62,8 @@ Picked during setup, once there is a network (the recommended ones are ticked):
 
 ## Before you install
 
-- x86_64 (Intel or AMD) computers with UEFI. Turn Secure Boot off.
+- x86_64 (Intel or AMD) computers with UEFI. Turn Secure Boot off to
+  install; you can [turn it on afterwards](docs/secure-boot.md).
 - **The installer erases the disk you select.** Back up your files first.
 - The installer is in English with a US keyboard layout.
 - There is no dedicated NVIDIA driver.
