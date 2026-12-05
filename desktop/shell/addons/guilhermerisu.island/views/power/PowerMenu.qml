@@ -35,6 +35,7 @@ Item {
     list.push({ label: "Lock", icon: "󰍁", command: ["eshos-system-lock"] })
     if (hibernateAvailable) list.push({ label: "Hibernate", icon: "󰜗", command: ["systemctl", "hibernate"] })
     if (suspendAvailable) list.push({ label: "Sleep", icon: "󰖔", command: ["systemctl", "suspend"] })
+    list.push({ label: "Log Out", icon: "󰍃", command: ["eshos-system", "logout"] })
     return list
   }
   property int currentIndex: 0
