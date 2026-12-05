@@ -10,6 +10,7 @@ hl.config({
       clickfinger_behavior = true,
       scroll_factor = 0.2,
       disable_while_typing = false,
+      drag_3fg = 1,
     },
   },
 })

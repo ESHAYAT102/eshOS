@@ -33,14 +33,14 @@ hl.config({
 hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "easeOutQuint", style = "slide" })
 
 hl.gesture({
-  fingers = 3,
+  fingers = 4,
   direction = "left",
   action = function()
     hl.dispatch(hl.dsp.focus({ workspace = "+1" }))
   end,
 })
 hl.gesture({
-  fingers = 3,
+  fingers = 4,
   direction = "right",
   action = function()
     hl.dispatch(hl.dsp.focus({ workspace = "-1" }))
