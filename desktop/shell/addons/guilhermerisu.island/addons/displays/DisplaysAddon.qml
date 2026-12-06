@@ -501,7 +501,42 @@ Addon {
   property bool ultradim: false
   readonly property int dimMinimum: -50
   property var dimLevels: ({})
-  onUltradimChanged: if (!ultradim) dimLevels = ({})
+  onUltradimChanged: {
+    if (!ultradim) dimLevels = ({})
+    saveDim()
+  }
+  onDimLevelsChanged: saveDim()
+
+  // Kept across shell restarts and reboots in the user's state folder.
+  readonly property string dimFile: Quickshell.env("HOME") + "/.local/state/eshos/ultradim.json"
+  property bool dimRestored: false
+  function saveDim() {
+    if (!dimRestored) return
+    Quickshell.execDetached(["bash", "-c",
+      "mkdir -p \"${2%/*}\" && printf '%s' \"$1\" > \"$2.new\" && mv -f \"$2.new\" \"$2\"",
+      "_", JSON.stringify({ enabled: ultradim, levels: dimLevels }), dimFile])
+  }
+  FileView {
+    path: displaysAddon.dimFile
+    blockLoading: true
+    printErrors: false
+    onLoaded: {
+      try {
+        var saved = JSON.parse(String(text() || "{}"))
+        if (saved.enabled === true) {
+          displaysAddon.ultradim = true
+          var levels = {}
+          for (var name in (saved.levels || {})) {
+            var level = Number(saved.levels[name])
+            if (Number.isFinite(level) && level < 0) levels[name] = Math.max(displaysAddon.dimMinimum, Math.round(level))
+          }
+          displaysAddon.dimLevels = levels
+        }
+      } catch (e) {}
+      displaysAddon.dimRestored = true
+    }
+    onLoadFailed: displaysAddon.dimRestored = true
+  }
   readonly property int displayBrightness: dimLevels[selected] || brightness
 
   ShellIpc {
