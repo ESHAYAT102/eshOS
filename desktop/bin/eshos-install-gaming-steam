@@ -1,0 +1,44 @@
+#!/bin/bash
+
+# eshos:summary=Install Steam, with the 32-bit libraries games need
+# eshos:requires-sudo=true
+
+set -euo pipefail
+
+conf=/etc/pacman.conf
+
+# Steam and its games are 32-bit, which Arch keeps in the multilib repository.
+if ! grep -qx '\[multilib\]' "$conf"; then
+  echo "Turning on Arch's multilib repository..."
+  sudo cp -n "$conf" "$conf.before-multilib"
+  sudo sed -i '/^#\[multilib\]$/,/^#Include = /s/^#//' "$conf"
+  grep -qx '\[multilib\]' "$conf" || {
+    echo "Could not turn multilib on in $conf." >&2
+    exit 1
+  }
+fi
+
+# The 32-bit graphics driver has to match the graphics chip.
+packages=(steam)
+gpus=$(lspci -nn 2>/dev/null | grep -E 'VGA|3D|Display' || true)
+[[ $gpus == *"[1002:"* ]] && packages+=(lib32-vulkan-radeon)
+[[ $gpus == *"[8086:"* ]] && packages+=(lib32-vulkan-intel)
+if [[ $gpus == *"[10de:"* ]]; then
+  if pacman -Q nvidia-utils &>/dev/null; then
+    packages+=(lib32-nvidia-utils)
+  else
+    packages+=(lib32-vulkan-nouveau)
+  fi
+fi
+
+# A new repository can only be used after a full upgrade: Arch does not support
+# installing from freshly synced databases without upgrading the rest.
+echo "Updating the system and installing: ${packages[*]}"
+echo "This can take a while."
+sudo pacman -Syu --needed --noconfirm "${packages[@]}"
+
+pacman -Q steam &>/dev/null || {
+  echo "Steam did not install." >&2
+  exit 1
+}
+echo "Steam is installed. Open it from the app launcher."
