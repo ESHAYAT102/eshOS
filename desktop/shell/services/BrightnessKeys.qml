@@ -56,6 +56,9 @@ Item {
       return false
     }
     var current = Math.round(100 * level / max)
+    var dimStep = IpcRegistry.call("eshos.ultradim", "step",
+      [name, String(current), action === "raise" ? "5" : "-5"])
+    if (dimStep.ran && dimStep.output === "handled") return true
 
     setProc.command = ["brightnessctl", "-q", "-d", device, "set", BrightnessModel.brightnessKeyTarget(action, current) + "%"]
     setProc.running = true

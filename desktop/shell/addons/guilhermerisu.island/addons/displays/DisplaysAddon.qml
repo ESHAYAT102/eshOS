@@ -2,6 +2,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Quickshell.Wayland
+import qs.Commons
 import ".."
 
 // Displays: macOS's System Settings → Displays as a pane in Settings (see
@@ -19,7 +21,7 @@ Addon {
     title: "Displays",
     source: Qt.resolvedUrl("DisplaysPage.qml"), properties: { displays: displaysAddon },
     about: "Arrange your monitors and set how they look.",
-    search: "displays monitors screens arrangement arrange resolution refresh rate hz scale scaling larger text more space rotation rotate portrait enable disable turn off hdr high dynamic range color colour profile 10-bit night shift brightness text size font hyprland"
+    search: "displays monitors screens arrangement arrange resolution refresh rate hz scale scaling larger text more space rotation rotate portrait enable disable turn off hdr high dynamic range color colour profile 10-bit night shift brightness ultradim extra dim text size font hyprland"
   }]
 
   // The question, on the resting island in place of the clock.
@@ -495,6 +497,70 @@ Addon {
   }
 
   // ---------- Brightness and text size ----------
+
+  property bool ultradim: false
+  readonly property int dimMinimum: -50
+  property var dimLevels: ({})
+  onUltradimChanged: if (!ultradim) dimLevels = ({})
+  readonly property int displayBrightness: dimLevels[selected] || brightness
+
+  ShellIpc {
+    target: "eshos.ultradim"
+    function isActive(): string { return displaysAddon.ultradim ? "yes" : "no" }
+    function step(monitor: string, hardware: string, delta: string): string {
+      return displaysAddon.stepDim(monitor, Number(hardware), Number(delta))
+    }
+  }
+
+  function stepDim(monitor, hardware, delta) {
+    if (!ultradim || !monitor || !Number.isFinite(hardware) || ![1, 5, -1, -5].includes(delta))
+      return "fallback"
+    var current = dimLevels[monitor] || 0
+    if (current === 0 && (hardware > 1 || delta > 0)) return "fallback"
+    var next = Math.max(dimMinimum, Math.min(0, current + delta))
+    var levels = Object.assign({}, dimLevels)
+    if (next < 0) levels[monitor] = next
+    else delete levels[monitor]
+    dimLevels = levels
+    if (monitor === selected) brightness = Math.max(1, hardware)
+    host.showOsd(JSON.stringify({
+      icon: "brightness", value: String(next - dimMinimum), max: String(100 - dimMinimum),
+      progressText: next + "%", duration: "1200"
+    }))
+    return "handled"
+  }
+
+  function setDisplayBrightness(percent) {
+    var level = Math.round(percent)
+    var dim = ultradim ? Math.min(0, Math.max(dimMinimum, level)) : 0
+    if (dim !== (dimLevels[selected] || 0)) {
+      var levels = Object.assign({}, dimLevels)
+      if (dim < 0) levels[selected] = dim
+      else delete levels[selected]
+      dimLevels = levels
+    }
+    var backlight = Math.max(1, Math.min(100, level))
+    if (backlight !== brightness) setBrightness(backlight)
+  }
+
+  // Keep the backlight at its minimum in the negative range. Cap the
+  // overlay below fully black so the slider stays usable at minimum.
+  Variants {
+    model: displaysAddon.ultradim
+      ? Quickshell.screens.filter(screen => displaysAddon.dimLevels[screen.name] < 0)
+      : []
+    PanelWindow {
+      required property var modelData
+      screen: modelData
+      anchors { top: true; bottom: true; left: true; right: true }
+      exclusionMode: ExclusionMode.Ignore
+      WlrLayershell.namespace: "eshos-ultradim"
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+      mask: Region {}
+      color: Qt.rgba(0, 0, 0, -0.85 * (displaysAddon.dimLevels[modelData.name] || 0) / 100)
+    }
+  }
 
   // Both set at once, as macOS's sliders, not held for Apply. Brightness is
   // the picked monitor's, through eshOS (a backlight, an Apple display,

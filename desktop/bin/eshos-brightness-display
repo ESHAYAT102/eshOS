@@ -112,6 +112,20 @@ fi
 exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/eshos-brightness-display.lock"
 flock -n "$lock_fd" || exit 0
 
+# The settings slider writes absolute hardware levels. Relative shortcuts
+# can also step through the shell's software dimming range.
+case "$step" in
+  +1%|+5%) dim_delta=${step:1:1} ;;
+  1%-|5%-) dim_delta="-${step:0:1}" ;;
+  *) dim_delta="" ;;
+esac
+if [[ -n $monitor && -n $dim_delta ]] &&
+   [[ $(eshos-shell eshos.ultradim isActive 2>/dev/null) == yes ]] &&
+   dim_hardware=$("$0" --monitor "$monitor" 2>/dev/null) &&
+   [[ $(eshos-shell eshos.ultradim step "$monitor" "$dim_hardware" "$dim_delta" 2>/dev/null) == handled ]]; then
+  exit 0
+fi
+
 if use_apple_display; then
   if (( no_osd )); then
     eshos-brightness-display-apple --no-osd "$step"

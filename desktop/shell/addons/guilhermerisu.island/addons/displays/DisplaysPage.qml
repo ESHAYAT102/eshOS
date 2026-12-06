@@ -159,21 +159,38 @@ ColumnLayout {
         onPicked: function(value) { page.displays.setRotation(page.entry.name, Number(value)) }
       }
     }
+    SettingsRow {
+      view: page.view
+      visible: page.on
+      label: "Ultradim"
+      detail: "Extend the brightness slider down to −50%"
+      SettingsSwitch {
+        view: page.view
+        checked: page.displays.ultradim
+        onToggled: function(checked) { page.displays.ultradim = checked }
+      }
+    }
     // Brightness only when the monitor's on and its brightness can be set.
     SettingsRow {
       view: page.view
       visible: page.on && page.displays.brightness >= 0
       label: "Brightness"
+      detail: page.displays.ultradim ? page.displays.displayBrightness + "%" : ""
       PaneSlider {
         view: page.view
         implicitWidth: 330
-        value: (page.displays.brightness - 1) / 99
+        value: page.displays.ultradim
+          ? (page.displays.displayBrightness - page.displays.dimMinimum) / (100 - page.displays.dimMinimum)
+          : (page.displays.brightness - 1) / 99
         // sun.min and sun.max, as macOS's.
         leading: "󰃠"
         trailing: "󰃠"
         leadingSize: 10
         trailingSize: 15
-        onMoved: function(v) { page.displays.setBrightness(1 + v * 99) }
+        onMoved: function(v) {
+          var minimum = page.displays.ultradim ? page.displays.dimMinimum : 1
+          page.displays.setDisplayBrightness(minimum + v * (100 - minimum))
+        }
       }
     }
     // Text size, set at once, last.
