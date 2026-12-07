@@ -25,6 +25,7 @@
     },
     {
       "type": "disk",
+      "folders": "/",
       "key": "├󰋊",
       "keyColor": "green"
     },

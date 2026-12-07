@@ -6,7 +6,7 @@ ZSH_THEME_GIT_PROMPT_SUFFIX="%F{{{ blue }}})%f "
 ZSH_THEME_GIT_PROMPT_DIRTY="%F{{{ red }}} ✗%f"
 ZSH_THEME_GIT_PROMPT_CLEAN="%F{{{ green }}} ✓%f"
 
-PROMPT='%F{{{ accent }}}%n%f %F{{{ blue }}}%~%f $(git_prompt_info)%F{{{ green }}}❯%f '
+PROMPT='%F{{{ accent }}}%f  %F{{{ blue }}}%~%f $(git_prompt_info)%F{{{ green }}}❯%f '
 
 # Catppuccin Mocha colors for zsh-syntax-highlighting.
 ZSH_HIGHLIGHT_STYLES[default]='fg={{ foreground }}'
