@@ -84,6 +84,8 @@ ListPicker {
     run([eshosPath + "/bin/eshos-clipboard-open", "--history-index", String(row.index)])
   }
   function clearAll() {
+    Quickshell.execDetached(["wl-copy", "--clear"])
+    Quickshell.execDetached(["wl-copy", "--primary", "--clear"])
     pendingRemoveKey = ""
     host.clipboard.forget(history.map(function(e) { return ClipboardHistory.entryKey(e) }))
     history = []
