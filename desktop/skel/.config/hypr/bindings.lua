@@ -9,8 +9,6 @@ bind("ALT + SPACE", "Vicinae", "vicinae toggle")
 
 hl.unbind("SUPER + V")
 bind("SUPER + V", "Clipboard manager", "eshos-shell shell toggle eshos.clipboard")
--- Apps chosen during setup: until one is installed, its key opens the app list.
-bind("SUPER + T", "Telegram", "eshos-app-or-choose Telegram uwsm app -- Telegram")
 bind("SUPER + F", "Toggle window floating/tiling", hl.dsp.window.float({ action = "toggle" }))
 bind("SUPER + SHIFT + F", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 bind("SUPER + CTRL + L", "Toggle workspace layout", "eshos-hyprland-workspace-layout-toggle")
@@ -59,8 +57,8 @@ bind(
   "Obsidian",
   [[eshos-app-or-choose obsidian eshos-launch-or-focus obsidian "uwsm app -- obsidian -disable-gpu --enable-wayland-ime"]]
 )
-bind("SUPER + D", "Discord", "eshos-app-or-choose discord uwsm app -- discord")
-bind("SUPER + C", "Code editor", "eshos-app-or-choose zeditor zeditor")
+bind("SUPER + C", "OpenCode", "uwsm-app -- gtk-launch ai.opencode.desktop")
+bind("SUPER + T", "Zed", "eshos-app-or-choose zeditor zeditor")
 bind("SUPER + N", "Neovim", "uwsm app -- $TERMINAL -e nvim")
 bind("SUPER + SHIFT + S", "Music", "sonora")
 bind("SUPER + S", "Spotify", "eshos-app-or-choose spotify spotify")
