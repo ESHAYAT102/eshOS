@@ -57,7 +57,7 @@ bind(
   "Obsidian",
   [[eshos-app-or-choose obsidian eshos-launch-or-focus obsidian "uwsm app -- obsidian -disable-gpu --enable-wayland-ime"]]
 )
-bind("SUPER + C", "OpenCode", "uwsm-app -- gtk-launch ai.opencode.desktop")
+bind("SUPER + C", "OpenCode", "uwsm-app -- opencode-desktop")
 bind("SUPER + T", "Zed", "eshos-app-or-choose zeditor zeditor")
 bind("SUPER + N", "Neovim", "uwsm app -- $TERMINAL -e nvim")
 bind("SUPER + SHIFT + S", "Music", "sonora")
