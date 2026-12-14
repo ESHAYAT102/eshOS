@@ -937,17 +937,78 @@ Item {
           width: Math.max(40, widthSpring.value)
           height: Math.max(28, heightSpring.value)
 
+          function tap(position) {
+            feedbackTimer.stop()
+            if (island.activePill) island.activePill.clicked(position)
+            else if (root.view === "rest" && root.setup.needsSetup) root.setup.pillClicked()
+            else root.view = "controls"
+          }
+
           MouseArea {
             id: islandTap
             anchors.fill: parent
             enabled: root.view === "rest" || root.view === "feedback"
             onPressed: squishHold.restart()
-            onClicked: function(mouse) {
-              feedbackTimer.stop()
-              if (island.activePill) island.activePill.clicked(mouse)
-              else if (root.view === "rest" && root.setup.needsSetup) root.setup.pillClicked()
-              else root.view = "controls"
+            onClicked: function(mouse) { island.tap(mouse) }
+          }
+
+          MultiPointTouchArea {
+            id: islandTouch
+            anchors.fill: parent
+            enabled: islandTap.enabled
+            mouseEnabled: false
+            maximumTouchPoints: 1
+            property bool handled: false
+            property bool moved: false
+            property bool startedOnNotification: false
+
+            function dispatch(action) {
+              Quickshell.execDetached(["hyprctl", "dispatch", action])
             }
+
+            function swipe(point) {
+              if (handled) return
+              var dx = point.x - point.startX
+              var dy = point.y - point.startY
+              if (Math.abs(dx) >= 8 || Math.abs(dy) >= 8) {
+                moved = true
+                touchHold.stop()
+              }
+              if (Math.abs(dx) >= 32 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+                handled = true
+                if (startedOnNotification || root.notificationPill) {
+                  if (root.notificationPill) root.dismissFeedback()
+                  return
+                }
+                dispatch(dx > 0 ? 'hl.dsp.focus({ workspace = "m-1" })'
+                                : 'hl.dsp.focus({ workspace = "m+1" })')
+              }
+            }
+
+            Timer {
+              id: touchHold
+              interval: 500
+              onTriggered: {
+                islandTouch.handled = true
+                islandTouch.dispatch('hl.dsp.workspace.toggle_special("special")')
+              }
+            }
+
+            onPressed: {
+              handled = false
+              moved = false
+              startedOnNotification = root.notificationPill
+              touchHold.restart()
+            }
+            onUpdated: function(points) { if (points.length) swipe(points[0]) }
+            onReleased: function(points) {
+              touchHold.stop()
+              if (!points.length) return
+              swipe(points[0])
+              if (!handled && !moved) island.tap(points[0])
+            }
+            onCanceled: touchHold.stop()
+            onEnabledChanged: if (!enabled) touchHold.stop()
           }
 
           // The live activities (see IslandPill); at most one is shown at a time.
