@@ -24,7 +24,38 @@ fzf_args=(
 # A search carried over from the repository picker.
 [[ -z ${1:-} ]] || fzf_args+=(--query "$1")
 
-pkg_names=$(yay -Slqa | fzf "${fzf_args[@]}")
+aur_package_list() (
+  cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/eshos"
+  cache="$cache_dir/aur-packages.gz"
+  if [[ -s $cache ]] && [[ -n $(find "$cache" -mmin -60 -print) ]] &&
+      gzip -t -- "$cache"; then
+    gzip -dc -- "$cache"
+    exit
+  fi
+
+  # yay can time out reading the index on slow connections. Fetch the same
+  # official index directly, and only replace the cache after validation.
+  mkdir -p -- "$cache_dir" || exit 1
+  download=$(mktemp "$cache_dir/aur-packages.XXXXXX") || exit 1
+  trap 'rm -f -- "$download"' EXIT
+  if curl -fsSL --connect-timeout 10 --max-time 45 \
+      https://aur.archlinux.org/packages.gz -o "$download" &&
+      gzip -t -- "$download"; then
+    mv -f -- "$download" "$cache" || exit 1
+  elif [[ -s $cache ]]; then
+    echo "Using the last downloaded AUR package list." >&2
+  else
+    exit 1
+  fi
+  gzip -dc -- "$cache"
+)
+
+echo "Loading AUR packages..."
+if ! aur_packages=$(aur_package_list) || [[ -z $aur_packages ]]; then
+  echo "Could not load the AUR package list. Check your connection and try again." >&2
+  exit 1
+fi
+pkg_names=$(printf '%s\n' "$aur_packages" | fzf "${fzf_args[@]}") || exit 130
 
 if [[ -n $pkg_names ]]; then
   # Add aur/ prefix to each package name and convert to space-separated for yay
