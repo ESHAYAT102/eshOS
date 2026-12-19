@@ -150,7 +150,6 @@ Item {
   }
 
   function requestClearHistory() {
-    if (root.history.length === 0) return
     clearConfirm.selectedIndex = 1
     root.clearConfirmOpen = true
   }
@@ -162,6 +161,9 @@ Item {
   }
 
   function confirmClearHistory() {
+    // Publish empty text so paste targets receive a replacement selection.
+    Quickshell.execDetached(["wl-copy", "--type", "text/plain", ""])
+    Quickshell.execDetached(["wl-copy", "--primary", "--type", "text/plain", ""])
     var previous = root.history
     root.history = ClipboardHistory.clearHistory()
     root.pruneRemovedImages(previous, root.history)
@@ -449,6 +451,9 @@ Item {
             if (root.filterText) root.setFilter("")
             else root.close()
             event.accepted = true
+          } else if (event.key === Qt.Key_D && event.modifiers === (Qt.ControlModifier | Qt.ShiftModifier)) {
+            root.requestClearHistory()
+            event.accepted = true
           } else if (Util.editsFilter(event, root.filterText)) {
             root.setFilter(Util.editedFilter(event, root.filterText))
             event.accepted = true
@@ -492,7 +497,7 @@ Item {
           anchors.fill: parent
           opened: root.clearConfirmOpen
           z: 10
-          message: Commons.I18n.t("clipboard.deleteHistory")
+          message: Commons.I18n.t("clipboard.confirmClearAll")
           confirmText: Commons.I18n.t("common.delete")
           background: root.background
           foreground: root.foreground
@@ -536,12 +541,11 @@ Item {
 
           PanelActionButton {
             id: clearHistoryButton
-            visible: root.history.length > 0
             enabled: !root.clearConfirmOpen
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             iconText: "󰆴"
-            tooltipText: Commons.I18n.t("clipboard.clearHistory")
+            tooltipText: Commons.I18n.t("clipboard.clearAll") + " (Ctrl+Shift+D)"
             foreground: Util.alpha(root.foreground, 0.55)
             hoverColor: Commons.Colors.urgent
             fontFamily: root.fontFamily

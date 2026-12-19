@@ -213,8 +213,8 @@
   "camera.title": "ক্যামেরা",
   "camera.tooltipActive": "ক্যামেরা সক্রিয় — ছবি টিউন করতে ক্লিক করুন",
   "camera.warmth": "উষ্ণতা",
-  "clipboard.clearHistory": "ক্লিপবোর্ড ইতিহাস সাফ করুন",
-  "clipboard.deleteHistory": "সম্পূর্ণ ক্লিপবোর্ড ইতিহাস মুছে ফেলবেন?",
+  "clipboard.clearAll": "ক্লিপবোর্ড ও ইতিহাস সাফ করুন",
+  "clipboard.confirmClearAll": "ক্লিপবোর্ডের বর্তমান বিষয়বস্তু, মাউসের মাঝের বোতাম দিয়ে পেস্ট করার জন্য নির্বাচিত লেখা ও ক্লিপবোর্ডের সম্পূর্ণ ইতিহাস মুছে ফেলবেন?",
   "clipboard.empty": "ক্লিপবোর্ড খালি",
   "clipboard.files": {
     "one": "%1টি ফাইল",

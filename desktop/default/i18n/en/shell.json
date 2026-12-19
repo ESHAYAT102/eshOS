@@ -256,8 +256,8 @@
   "bluetooth.turnOn": "Turn Bluetooth on",
   "bluetooth.turnOnToScan": "Turn Bluetooth on to scan",
   "bluetooth.turnedOff": "Turned Off",
-  "clipboard.clearHistory": "Clear clipboard history",
-  "clipboard.deleteHistory": "Delete entire clipboard history?",
+  "clipboard.clearAll": "Clear clipboard and history",
+  "clipboard.confirmClearAll": "Clear the current clipboard, the middle-click selection, and all clipboard history?",
   "clipboard.empty": "Clipboard is empty",
   "clipboard.files": {
     "one": "%1 file",
