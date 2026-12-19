@@ -52,7 +52,7 @@ aur_package_list() (
       https://aur.archlinux.org/packages.gz -o "$download" &&
       gzip -t -- "$download"; then
     mv -f -- "$download" "$cache" || exit 1
-  elif [[ -s $cache ]]; then
+  elif [[ -s $cache ]] && gzip -t -- "$cache"; then
     echo "Using the last downloaded AUR package list." >&2
   else
     exit 1
