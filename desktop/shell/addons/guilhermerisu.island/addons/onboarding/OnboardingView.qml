@@ -17,14 +17,15 @@ Item {
   required property var host
   required property var setup
   property bool active: false
+  property bool standaloneFace: false
   readonly property var theme: host.theme
   // Every screen has a copy of this view; only the shown one takes the keys.
   readonly property bool onScreen: active && Screen.name === host.outputName
-  readonly property var step: setup.step
+  readonly property var step: standaloneFace ? Logic.STEPS[Logic.indexOf("face")] : setup.step
   readonly property var body: loader.item
-  readonly property bool first: setup.currentId === "welcome"
-  readonly property bool last: setup.currentId === "done"
-  readonly property bool settled: !last && !first && setup.isDone(setup.currentId)
+  readonly property bool first: !standaloneFace && step.id === "welcome"
+  readonly property bool last: !standaloneFace && step.id === "done"
+  readonly property bool settled: standaloneFace ? !!body && body.done : !last && !first && setup.isDone(step.id)
 
   implicitHeight: column.implicitHeight
 
@@ -33,6 +34,10 @@ Item {
     if (!body || !body.takeFocus()) keys.forceActiveFocus()
   }
   function primaryPressed() { if (body && body.ready) body.activate() }
+  function close() {
+    if (standaloneFace) setup.closeFaceUnlock()
+    else setup.collapse()
+  }
   onOnScreenChanged: focusLater.restart()
   Component.onCompleted: focusLater.restart()
   Connections {
@@ -50,7 +55,7 @@ Item {
     focus: true
     Keys.onPressed: function(event) {
       if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { view.primaryPressed(); event.accepted = true }
-      else if (event.key === Qt.Key_Escape) { view.setup.collapse(); event.accepted = true }
+      else if (event.key === Qt.Key_Escape) { view.close(); event.accepted = true }
       else if (view.body && view.body.key) event.accepted = view.body.key(event)
     }
   }
@@ -65,6 +70,7 @@ Item {
       height: 20
       Row {
         anchors.centerIn: parent
+        visible: !view.standaloneFace
         spacing: 6
         Repeater {
           model: Logic.STEPS.length
@@ -91,7 +97,7 @@ Item {
           anchors.fill: parent
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
-          onClicked: view.setup.collapse()
+          onClicked: view.close()
         }
       }
     }
@@ -149,7 +155,7 @@ Item {
       id: loader
       width: parent.width
       source: {
-        var id = view.setup.currentId
+        var id = view.step.id
         var file = id === "welcome" ? "WelcomeStep" : id === "face" ? "FaceStep" : id === "internet" ? "WifiStep"
           : id === "apps" ? "AppsStep" : id === "update" ? "UpdateStep" : id === "tailscale" ? "TailscaleStep" : id === "shortcuts" ? "ShortcutsStep"
           : id === "done" ? "DoneStep" : "SigninStep"
@@ -167,7 +173,7 @@ Item {
       PanelButton {
         anchors.left: parent.left
         theme: view.theme
-        visible: !view.first
+        visible: !view.standaloneFace && !view.first
         label: "Back"
         onClicked: view.setup.back()
       }
@@ -176,7 +182,7 @@ Item {
         spacing: 8
         PanelButton {
           theme: view.theme
-          visible: !view.first && !view.last && !view.settled
+          visible: !view.standaloneFace && !view.first && !view.last && !view.settled
           label: "Skip"
           onClicked: view.setup.skip()
         }

@@ -37,7 +37,7 @@ Rectangle {
     font.pixelSize: field.theme ? field.theme.size.body : 13
     Keys.onReturnPressed: field.submitted()
     Keys.onEnterPressed: field.submitted()
-    Keys.onEscapePressed: field.view_.setup.collapse()
+    Keys.onEscapePressed: field.view_.close()
   }
   Text {
     anchors.fill: input

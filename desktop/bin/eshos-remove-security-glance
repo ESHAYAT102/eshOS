@@ -5,7 +5,11 @@
 
 set -e
 
+gum confirm --default=false --affirmative "Turn off" --negative "Cancel" \
+  "Turn off Face Unlock for the lock screen and sudo?" || exit 130
 sudo sed -i '/pam_glance\.so\|eshos\/arm-face/d' /etc/pam.d/sudo
 systemctl --user disable --now glanced.service
-gum confirm "Also delete your stored face data?" && rm -rf -- "${HOME:?}/.local/share/glance"
+if [[ ${1:-} != --keep-enrollment ]] && gum confirm "Also delete your stored face data?"; then
+  rm -rf -- "${HOME:?}/.local/share/glance"
+fi
 echo "Face unlock is off."

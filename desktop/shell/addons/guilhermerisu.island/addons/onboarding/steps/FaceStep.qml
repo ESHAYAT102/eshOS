@@ -5,19 +5,29 @@ import Quickshell
 // camera as Glance shows it (FaceRing), with what to do next under it.
 Step {
   id: step
-  readonly property bool mine: !!setup && setup.taskStep === "face"
+  readonly property bool standalone: !!view_ && view_.standaloneFace
+  readonly property bool mine: !!setup && setup.taskStep === (standalone ? "face-unlock" : "face")
   readonly property bool scanning: mine && setup.taskState === "running"
-  readonly property bool done: !!setup && setup.isDone("face")
+  readonly property bool done: !!setup && (standalone ? mine && setup.taskState === "done" : setup.isDone("face"))
   readonly property var scan: setup ? setup.face : null
-  readonly property bool needsPassword: !!setup && !setup.password && !done && !scanning
+  readonly property bool needsPassword: !!setup && (standalone || !setup.password) && !done && !scanning
 
   // Every pose is in; the face data is being saved, or has been.
   readonly property bool captured: mine && !!scan && scan.pose === "done"
-  ownsPicture: scanning || (captured && setup.taskState === "done")
-  primary: scanning ? (captured ? "Saving…" : "Scanning…") : done ? "Continue" : mine && setup.taskState === "error" ? "Try again" : "Scan my face"
-  ready: !scanning && (done || (!!setup && (!!setup.password || password.text !== "") && !setup.verifying))
+  ownsPicture: scanning || (!standalone && captured && setup.taskState === "done")
+  primary: scanning ? (captured ? "Saving…" : "Scanning…") : done ? (standalone ? "Done" : "Continue")
+    : mine && setup.taskState === "error" ? "Try again" : "Scan my face"
+  ready: !scanning && (done || (!!setup && ((!standalone && !!setup.password) || password.text !== "") && !setup.verifying))
   function activate() {
-    if (done) { setup.forward(); return }
+    if (!ready) return
+    if (standalone) {
+      if (done) setup.closeFaceUnlock()
+      else {
+        setup.runTask("face-unlock", ["face"], password.text)
+        password.clear()
+      }
+      return
+    }
     setup.withPassword(password.text, function() { setup.runTask("face", ["face"], setup.password) })
   }
   function takeFocus() { if (!needsPassword) return false; password.take(); return true }
@@ -57,7 +67,7 @@ Step {
 
   Note {
     theme: step.theme
-    text: !step.setup ? "" : step.setup.passwordError ? step.setup.passwordError
+    text: !step.setup ? "" : !step.standalone && step.setup.passwordError ? step.setup.passwordError
       : step.mine && step.setup.taskState === "error" ? step.setup.taskMessage
       : step.ownsPicture ? (!step.scan ? "" : step.captured
           ? step.scan.samples + " samples across " + step.scan.poseCount + " poses"
@@ -65,6 +75,6 @@ Step {
             + (step.scan.widened ? " — hold whatever angle you can, this one is being lenient" : ""))
       : step.done ? "Face unlock is on for the lock screen and sudo."
       : "The password is never saved. Your face data stays on this computer."
-    bad: !!step.setup && (step.setup.passwordError !== "" || (step.mine && step.setup.taskState === "error"))
+    bad: !!step.setup && ((!step.standalone && step.setup.passwordError !== "") || (step.mine && step.setup.taskState === "error"))
   }
 }

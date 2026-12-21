@@ -13,7 +13,10 @@ import "OnboardingLogic.js" as Logic
 Addon {
   id: onboarding
 
-  views: [{ name: "onboarding", width: 640, padding: 24, component: onboardingView }]
+  views: [
+    { name: "onboarding", width: 640, padding: 24, component: onboardingView },
+    { name: "face-unlock", width: 540, padding: 24, component: faceUnlockView }
+  ]
   pill: Component { OnboardingPill { setup: onboarding } }
   ongoing: started && !finished && host.view !== "onboarding"
   pillWidth: 280
@@ -89,6 +92,9 @@ Addon {
     save()
   }
   function collapse() { if (host.view === "onboarding") host.view = "rest" }
+  function closeFaceUnlock() {
+    if (host.view === "face-unlock") host.view = "rest"
+  }
   function reopen() { if (!finished && started && host.view === "rest") host.view = "onboarding" }
 
   // ---------- startup and checks ----------
@@ -236,6 +242,7 @@ Addon {
     else if (event.event === "opened") collapse()
     else if (event.event === "done") {
       taskState = "done"
+      if (taskStep === "face-unlock") return
       mark(taskStep, "done")
       reopen()
       checkCurrent()
@@ -383,6 +390,8 @@ Addon {
     target: onboarding.host
     function onViewChanged() {
       var view = onboarding.host.view
+      if (onboarding.lastView === "face-unlock" && view !== "face-unlock" && onboarding.taskStep === "face-unlock")
+        onboarding.cancel()
       if (onboarding.trying && view === "menu") { onboarding.hit("menu"); onboarding.interrupted = true }
       else if (onboarding.lastView === "onboarding" && view === "polkit") onboarding.interrupted = true
       else if (view === "rest" && onboarding.interrupted) { onboarding.interrupted = false; comeBack.interval = 600; comeBack.restart() }
@@ -393,6 +402,7 @@ Addon {
   IpcHandler {
     target: "eshos.onboarding"
     function open(step: string): string { onboarding.openAt(step); return "ok" }
+    function openFaceUnlock(): string { onboarding.host.view = "face-unlock"; return "ok" }
     function finish(): void { onboarding.finish() }
     function status(): string {
       return JSON.stringify({ step: onboarding.currentId, finished: onboarding.finished, started: onboarding.started,
@@ -406,6 +416,15 @@ Addon {
       host: onboarding.host
       setup: onboarding
       active: onboarding.host.view === "onboarding"
+    }
+  }
+  Component {
+    id: faceUnlockView
+    OnboardingView {
+      host: onboarding.host
+      setup: onboarding
+      standaloneFace: true
+      active: onboarding.host.view === "face-unlock"
     }
   }
 }

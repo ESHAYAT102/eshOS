@@ -4,4 +4,4 @@
 # eshos:requires-sudo=true
 
 # The camera screen on the notch asks for the password and does the rest.
-exec eshos-onboarding open face
+exec eshos-shell eshos.onboarding openFaceUnlock
