@@ -6,6 +6,7 @@ Signed in through the GitHub CLI (gh) and the GitLab CLI (glab). With
 """
 import collections
 import datetime as dt
+import fcntl
 import json
 import os
 import re
@@ -26,20 +27,33 @@ def run(*command, env=None):
 
 
 def github():
-    query = ("{viewer{contributionsCollection{contributionCalendar{"
+    query = ("{viewer{login contributionsCollection{contributionCalendar{"
              "weeks{contributionDays{date contributionCount}}}}}}")
     account = GITHUB_ACCOUNT.read_text().strip() if GITHUB_ACCOUNT.exists() else ""
-    env = None
+    # Only pin a stored gh login, never an identity from a session token.
+    env = os.environ.copy()
+    for key in ("GH_TOKEN", "GITHUB_TOKEN"):
+        env.pop(key, None)
     if account:
-        auth_env = os.environ.copy()
-        for key in ("GH_TOKEN", "GITHUB_TOKEN"):
-            auth_env.pop(key, None)
-        token = run("gh", "auth", "token", "--hostname", "github.com", "--user", account, env=auth_env).strip()
+        token = run("gh", "auth", "token", "--hostname", "github.com", "--user", account, env=env).strip()
         if not token:
             raise RuntimeError("No stored GitHub token for " + account)
-        env = dict(auth_env, GH_TOKEN=token)
+        env["GH_TOKEN"] = token
     data = json.loads(run("gh", "api", "--hostname", "github.com", "graphql", "-f", "query=" + query, env=env))
-    weeks = data["data"]["viewer"]["contributionsCollection"]["contributionCalendar"]["weeks"]
+    viewer = data["data"]["viewer"]
+    weeks = viewer["contributionsCollection"]["contributionCalendar"]["weeks"]
+    if not account:
+        try:
+            GITHUB_ACCOUNT.parent.mkdir(parents=True, exist_ok=True)
+            with GITHUB_ACCOUNT.open("a+") as preference:
+                fcntl.flock(preference, fcntl.LOCK_EX)
+                preference.seek(0)
+                if not preference.read().strip():
+                    preference.seek(0)
+                    preference.truncate()
+                    preference.write(viewer["login"] + "\n")
+        except OSError as error:
+            print(f"Could not save the GitHub account: {error}", file=sys.stderr)
     return {day["date"]: day["contributionCount"] for week in weeks for day in week["contributionDays"]}
 
 

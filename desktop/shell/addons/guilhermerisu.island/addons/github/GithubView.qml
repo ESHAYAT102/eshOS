@@ -17,6 +17,7 @@ Item {
 
   property var result: ({})
   property var hovered: null
+  property bool waitingForGithub: false
   readonly property var weeks: result.weeks || []
 
   implicitHeight: content.implicitHeight
@@ -44,7 +45,22 @@ Item {
   Process {
     id: fresh
     command: ["python3", view.script]
-    stdout: StdioCollector { waitForEnd: true; onStreamFinished: view.take(text, true) }
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        try {
+          var data = JSON.parse(text)
+          view.waitingForGithub = !(data.sources || []).includes("GitHub")
+        } catch (e) {}
+        view.take(text, true)
+      }
+    }
+  }
+  Timer {
+    interval: 15000
+    repeat: true
+    running: view.active && view.waitingForGithub
+    onTriggered: if (!fresh.running) fresh.running = true
   }
 
   function shade(level) {

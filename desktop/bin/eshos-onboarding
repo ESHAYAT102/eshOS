@@ -8,6 +8,7 @@ stdin, are passed to the program that needs them through a pipe, and are never
 written anywhere or put on a command line.
 """
 
+import fcntl
 import json
 import os
 import pty
@@ -427,7 +428,13 @@ def signin_step(app):
         account = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config") / "eshos/contributions-github-account"
         try:
             account.parent.mkdir(parents=True, exist_ok=True)
-            account.write_text(login + "\n")
+            with account.open("a+") as preference:
+                fcntl.flock(preference, fcntl.LOCK_EX)
+                preference.seek(0)
+                if not preference.read().strip():
+                    preference.seek(0)
+                    preference.truncate()
+                    preference.write(login + "\n")
         except OSError:
             emit(event="error", message="Signed in, but could not save your GitHub username for the Island graph.")
             return 1
