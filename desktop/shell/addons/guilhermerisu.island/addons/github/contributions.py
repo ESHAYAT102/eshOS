@@ -15,10 +15,11 @@ import urllib.request
 from pathlib import Path
 
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "eshos/contributions.json"
+GITHUB_ACCOUNT = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "eshos/contributions-github-account"
 
 
-def run(*command):
-    done = subprocess.run(command, capture_output=True, text=True, timeout=60)
+def run(*command, env=None):
+    done = subprocess.run(command, capture_output=True, text=True, timeout=60, env=env)
     if done.returncode:
         raise RuntimeError(done.stderr.strip() or command[0] + " failed")
     return done.stdout + done.stderr if command[1:3] == ("auth", "status") else done.stdout
@@ -27,7 +28,17 @@ def run(*command):
 def github():
     query = ("{viewer{contributionsCollection{contributionCalendar{"
              "weeks{contributionDays{date contributionCount}}}}}}")
-    data = json.loads(run("gh", "api", "graphql", "-f", "query=" + query))
+    account = GITHUB_ACCOUNT.read_text().strip() if GITHUB_ACCOUNT.exists() else ""
+    env = None
+    if account:
+        auth_env = os.environ.copy()
+        for key in ("GH_TOKEN", "GITHUB_TOKEN"):
+            auth_env.pop(key, None)
+        token = run("gh", "auth", "token", "--hostname", "github.com", "--user", account, env=auth_env).strip()
+        if not token:
+            raise RuntimeError("No stored GitHub token for " + account)
+        env = dict(auth_env, GH_TOKEN=token)
+    data = json.loads(run("gh", "api", "--hostname", "github.com", "graphql", "-f", "query=" + query, env=env))
     weeks = data["data"]["viewer"]["contributionsCollection"]["contributionCalendar"]["weeks"]
     return {day["date"]: day["contributionCount"] for week in weeks for day in week["contributionDays"]}
 

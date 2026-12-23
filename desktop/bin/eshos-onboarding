@@ -36,10 +36,10 @@ def emit(**fields):
     print(json.dumps(fields), flush=True)
 
 
-def run(*command, timeout=15, input_=None):
+def run(*command, timeout=15, input_=None, env=None):
     """The command's result, or None when it is missing or hangs."""
     try:
-        return subprocess.run(command, capture_output=True, text=True, timeout=timeout, input=input_)
+        return subprocess.run(command, capture_output=True, text=True, timeout=timeout, input=input_, env=env)
     except (OSError, subprocess.TimeoutExpired):
         return None
 
@@ -417,6 +417,20 @@ def signin_step(app):
         return 1
     if app == "github":
         run("gh", "auth", "setup-git", "--hostname", "github.com")
+        # Use the CLI login, not a token inherited from the session.
+        env = {key: value for key, value in os.environ.items() if key not in ("GH_TOKEN", "GITHUB_TOKEN")}
+        identity = run("gh", "api", "--hostname", "github.com", "user", "--jq", ".login", env=env)
+        login = identity.stdout.strip() if identity and identity.returncode == 0 else ""
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", login):
+            emit(event="error", message="Signed in, but could not read your GitHub username for the Island graph.")
+            return 1
+        account = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config") / "eshos/contributions-github-account"
+        try:
+            account.parent.mkdir(parents=True, exist_ok=True)
+            account.write_text(login + "\n")
+        except OSError:
+            emit(event="error", message="Signed in, but could not save your GitHub username for the Island graph.")
+            return 1
     emit(event="done")
     return 0
 
