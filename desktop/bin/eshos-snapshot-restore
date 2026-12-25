@@ -13,6 +13,8 @@ number=${1:?Usage: eshos-snapshot-restore <number>}
 
 device=$(findmnt -no SOURCE / | sed 's/\[.*//')
 [[ $(findmnt -no FSTYPE /) == btrfs ]] || { echo "The system is not on btrfs." >&2; exit 1; }
+# The name the running system has now: a restore renames it.
+running=$(findmnt -no FSROOT /)
 boot=/boot
 mountpoint -q "$boot" && [[ -s $boot/limine.conf ]] ||
   { echo "The Limine boot partition is not mounted at $boot." >&2; exit 1; }
@@ -23,7 +25,7 @@ top=$(mktemp -d /run/eshos-snapshot.XXXXXX)
 root=$top/@
 old=$top/@before-restore
 work="" boot_work=""
-activating=0 committed=0 had_old=0
+activating=0 committed=0 swapped=0 kept=0 had_old=0
 boot_changed=()
 
 rollback() {
@@ -37,21 +39,20 @@ rollback() {
       rm -f -- "$boot/$name" || result=1
     fi
   done
-  if [[ -d $old ]] && { (( !had_old )) || [[ -d $work/older ]]; }; then
-    if [[ -d $root ]]; then
-      mv -T -- "$root" "$work/next" || return 1
-    fi
-    mv -T -- "$old" "$root" || return 1
+  if (( kept && had_old )); then
+    mv --exchange -T -- "$work/next" "$old" || return 1
+  elif (( kept )); then
+    mv -T -- "$old" "$work/next" || return 1
   fi
-  if [[ -d $work/older ]]; then
-    mv -T -- "$work/older" "$old" || result=1
+  if (( swapped )); then
+    mv --exchange -T -- "$work/next" "$root" || return 1
   fi
   sync -f "$top" "$boot" || result=1
   return "$result"
 }
 
 cleanup() {
-  local status=$? preserve=0 subvolume
+  local status=$? preserve=0
   trap '' HUP INT TERM
   if (( activating && !committed )); then
     if rollback; then
@@ -70,11 +71,10 @@ cleanup() {
   fi
   if (( !preserve )); then
     if [[ -n $work ]]; then
-      for subvolume in "$work/next" "$work/older"; do
-        if [[ -d $subvolume ]] && ! btrfs subvolume delete --recursive "$subvolume" >/dev/null; then
-          echo "Could not remove temporary subvolume ${subvolume#"$top"/}." >&2
-        fi
-      done
+      # The unused copy, or after a restore the system nothing needs any more.
+      if [[ -d $work/next ]] && ! btrfs subvolume delete --recursive "$work/next" >/dev/null; then
+        echo "Could not remove temporary subvolume ${work#"$top"/}/next." >&2
+      fi
       rmdir "$work" || echo "Could not remove temporary Btrfs directory ${work#"$top"/}." >&2
     fi
     if [[ -n $boot_work ]] && ! rm -rf -- "$boot_work"; then
@@ -122,14 +122,27 @@ for file in "${boot_files[@]}"; do
   fi
 done
 
-# Keep both the running root and any older restore until activation succeeds.
-[[ ! -d $old ]] || had_old=1
+# On disk before anything uses them: a power cut must not leave half a kernel.
+sync -f "$top" "$boot"
+
+# From here to the end takes a moment. An interrupt would only undo it.
+trap '' HUP INT TERM
 activating=1
-if (( had_old )); then
-  mv -T -- "$old" "$work/older"
+# Exchanged in one step, so there is a system named @ at every moment.
+mv --exchange -T -- "$work/next" "$root"
+swapped=1
+# The system being replaced is kept, one at a time, in case this was a mistake.
+# After a restore without a restart, the running system is already the one kept,
+# and what was just replaced never started.
+if [[ $running != /@before-restore ]]; then
+  if [[ -d $old ]]; then
+    had_old=1
+    mv --exchange -T -- "$work/next" "$old"
+  else
+    mv -T -- "$work/next" "$old"
+  fi
+  kept=1
 fi
-mv -T -- "$root" "$old"
-mv -T -- "$work/next" "$root"
 for file in "${boot_files[@]}"; do
   name=${file##*/}
   boot_changed+=("$name")

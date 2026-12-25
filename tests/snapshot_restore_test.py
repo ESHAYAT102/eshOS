@@ -13,7 +13,11 @@ MOCK = """#!/bin/bash
 set -eu
 case ${0##*/} in
   findmnt)
-    [[ $1 != -no || $2 != FSTYPE ]] && echo /dev/mock || echo btrfs
+    case $2 in
+      FSTYPE) echo btrfs ;;
+      FSROOT) echo "$RUNNING" ;;
+      *) echo /dev/mock ;;
+    esac
     ;;
   mktemp)
     if [[ $* == *eshos-snapshot* ]]; then
@@ -41,6 +45,7 @@ case ${0##*/} in
     case $2 in
       mkinitcpio)
         [[ $FAILURE != build ]] || exit 31
+        if [[ $FAILURE == interrupt-build ]]; then kill -TERM "$PPID"; exit 0; fi
         echo restored-initramfs > "$stage/initramfs-linux.img"
         echo restored-fallback > "$stage/initramfs-linux-fallback.img"
         ;;
@@ -58,7 +63,10 @@ case ${0##*/} in
     if [[ $FAILURE == publish && ${*: -2:1} == */new/limine.conf ]]; then
       exit 34
     fi
-    if [[ $FAILURE == interrupt && ${*: -2:1} == */new/vmlinuz-linux ]]; then
+    if [[ $FAILURE == keep && ${*: -2:1} == */next && ${*: -1} == */@before-restore ]]; then
+      exit 35
+    fi
+    if [[ $INTERRUPT == publish && ${*: -2:1} == */new/vmlinuz-linux ]]; then
       /usr/bin/mv "$@"
       kill -TERM "$PPID"
       exit 0
@@ -75,7 +83,7 @@ esac
 
 
 class SnapshotRestoreTest(unittest.TestCase):
-    def restore(self, failure="", *, has_older=True):
+    def restore(self, failure="", *, has_older=True, interrupt="", running="/@"):
         with tempfile.TemporaryDirectory() as directory:
             fixture = Path(directory)
             top = fixture / "top"
@@ -125,6 +133,7 @@ class SnapshotRestoreTest(unittest.TestCase):
                 ["/bin/bash", "-s", "--", "42"],
                 input=script, text=True, capture_output=True, check=False,
                 env={**os.environ, "FIXTURE": directory, "FAILURE": failure,
+                     "INTERRUPT": interrupt, "RUNNING": running,
                      "PATH": f"{commands}:/usr/bin:/bin"},
             )
             if failure:
@@ -138,7 +147,9 @@ class SnapshotRestoreTest(unittest.TestCase):
             else:
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual((live / "identity").read_text(), "restored\n")
-                self.assertEqual((older / "identity").read_text(), "live\n")
+                # The running system is the one to keep, wherever it is by now.
+                kept = "older\n" if running == "/@before-restore" else "live\n"
+                self.assertEqual((older / "identity").read_text(), kept)
                 self.assertEqual((boot / "vmlinuz-linux").read_text(), "restored-kernel\n")
                 self.assertEqual((boot / "initramfs-linux.img").read_text(), "restored-initramfs\n")
                 self.assertEqual((boot / "limine.conf").read_text(), "restored-menu\n")
@@ -164,8 +175,24 @@ class SnapshotRestoreTest(unittest.TestCase):
     def test_publish_failure_without_an_older_restore(self):
         self.restore("publish", has_older=False)
 
-    def test_interrupt_during_activation_restores_previous_files(self):
-        self.restore("interrupt")
+    def test_success_without_an_older_restore(self):
+        self.restore(has_older=False)
+
+    def test_second_restore_before_a_restart_keeps_the_running_system(self):
+        self.restore(running="/@before-restore")
+
+    def test_second_restore_publish_failure_keeps_both_roots(self):
+        self.restore("publish", running="/@before-restore")
+
+    def test_keeping_the_replaced_root_fails(self):
+        self.restore("keep")
+        self.restore("keep", has_older=False)
+
+    def test_interrupt_while_building_leaves_live_files_in_place(self):
+        self.restore("interrupt-build")
+
+    def test_interrupt_during_activation_does_not_stop_it_halfway(self):
+        self.restore(interrupt="publish")
 
 
 if __name__ == "__main__":
