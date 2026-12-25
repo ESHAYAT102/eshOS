@@ -13,37 +13,141 @@ number=${1:?Usage: eshos-snapshot-restore <number>}
 
 device=$(findmnt -no SOURCE / | sed 's/\[.*//')
 [[ $(findmnt -no FSTYPE /) == btrfs ]] || { echo "The system is not on btrfs." >&2; exit 1; }
+# The name the running system has now: a restore renames it.
+running=$(findmnt -no FSROOT /)
+boot=/boot
+mountpoint -q "$boot" && [[ -s $boot/limine.conf ]] ||
+  { echo "The Limine boot partition is not mounted at $boot." >&2; exit 1; }
+
+exec 9>/run/eshos-boot.lock
+flock -x 9
 top=$(mktemp -d /run/eshos-snapshot.XXXXXX)
+root=$top/@
+old=$top/@before-restore
+work="" boot_work=""
+activating=0 committed=0 swapped=0 kept=0 had_old=0
+boot_changed=()
+
+rollback() {
+  local name i result=0
+  # The menu is published last, so undo it first.
+  for (( i=${#boot_changed[@]}-1; i>=0; i-- )); do
+    name=${boot_changed[i]}
+    if [[ -e $boot_work/previous/$name ]]; then
+      mv -fT -- "$boot_work/previous/$name" "$boot/$name" || result=1
+    else
+      rm -f -- "$boot/$name" || result=1
+    fi
+  done
+  if (( kept && had_old )); then
+    mv --exchange -T -- "$work/next" "$old" || return 1
+  elif (( kept )); then
+    mv -T -- "$old" "$work/next" || return 1
+  fi
+  if (( swapped )); then
+    mv --exchange -T -- "$work/next" "$root" || return 1
+  fi
+  sync -f "$top" "$boot" || result=1
+  return "$result"
+}
+
 cleanup() {
-  mountpoint -q "$top/@/boot" && umount -R "$top/@/boot"
-  mountpoint -q "$top" && umount -R "$top"
-  rmdir "$top"
+  local status=$? preserve=0
+  trap '' HUP INT TERM
+  if (( activating && !committed )); then
+    if rollback; then
+      echo "The restore failed; the previous root and boot files are back in place." >&2
+    else
+      echo "The restore could not be rolled back completely. Recovery files: ${work#"$top"/} on the Btrfs top level, and $boot_work." >&2
+      preserve=1
+      status=1
+    fi
+  fi
+  if [[ -n $work ]] && mountpoint -q "$work/next/boot"; then
+    if ! umount "$work/next/boot"; then
+      echo "Could not unmount staged boot files at $work/next/boot." >&2
+      preserve=1
+    fi
+  fi
+  if (( !preserve )); then
+    if [[ -n $work ]]; then
+      # The unused copy, or after a restore the system nothing needs any more.
+      if [[ -d $work/next ]] && ! btrfs subvolume delete --recursive "$work/next" >/dev/null; then
+        echo "Could not remove temporary subvolume ${work#"$top"/}/next." >&2
+      fi
+      rmdir "$work" || echo "Could not remove temporary Btrfs directory ${work#"$top"/}." >&2
+    fi
+    if [[ -n $boot_work ]] && ! rm -rf -- "$boot_work"; then
+      echo "Could not remove temporary boot files at $boot_work." >&2
+    fi
+  fi
+  if mountpoint -q "$top"; then
+    umount -R "$top" || return "$status"
+  fi
+  rmdir "$top" || true
+  return "$status"
 }
 trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 mount -o subvolid=5 "$device" "$top"
 source=$top/@snapshots/$number/snapshot
 [[ -d $source/usr ]] || { echo "There is no snapshot $number." >&2; exit 1; }
 
-# The system being replaced is kept, one at a time, in case this was a mistake.
-old=$top/@before-restore
-# --recursive takes the subvolumes made inside it (by systemd or Docker),
-# however deeply they are nested.
-[[ ! -d $old ]] || btrfs subvolume delete --recursive "$old" >/dev/null
-mv "$top/@" "$old"
-if ! btrfs subvolume snapshot "$source" "$top/@" >/dev/null; then
-  mv "$old" "$top/@"
-  echo "The snapshot could not be copied; nothing changed." >&2
-  exit 1
-fi
+work=$(mktemp -d "$top/.eshos-restore.XXXXXX")
+boot_work=$(mktemp -d "$boot/.eshos-restore.XXXXXX")
+mkdir "$boot_work/new" "$boot_work/previous"
+btrfs subvolume snapshot "$source" "$work/next" >/dev/null
 
-# The boot partition is not part of snapshots: give it the restored system's
-# kernels, and initramfs images built to match.
+# Rebuild against a staging directory on the ESP. The running system's boot
+# files must not change until the snapshot has a usable menu and images.
 echo "Rebuilding the boot images for snapshot $number..."
-mount --bind /boot "$top/@/boot"
-for tree in "$top"/@/usr/lib/modules/*/; do
+cp -- "$boot/limine.conf" "$boot_work/new/limine.conf"
+mount --bind "$boot_work/new" "$work/next/boot"
+for tree in "$work"/next/usr/lib/modules/*/; do
   [[ -f $tree/vmlinuz && -f $tree/pkgbase ]] || continue
-  install -m 644 "$tree/vmlinuz" "$top/@/boot/vmlinuz-$(<"$tree/pkgbase")"
+  cp -- "$tree/vmlinuz" "$boot_work/new/vmlinuz-$(<"$tree/pkgbase")"
 done
-arch-chroot "$top/@" mkinitcpio -P
-arch-chroot "$top/@" eshos-boot-entries
+arch-chroot "$work/next" mkinitcpio -P
+arch-chroot "$work/next" eshos-boot-entries
+umount "$work/next/boot"
+
+shopt -s nullglob
+boot_files=("$boot_work"/new/vmlinuz-* "$boot_work"/new/initramfs-*.img "$boot_work/new/limine.conf")
+for file in "${boot_files[@]}"; do
+  name=${file##*/}
+  if [[ -e $boot/$name ]]; then
+    cp -- "$boot/$name" "$boot_work/previous/$name"
+  fi
+done
+
+# On disk before anything uses them: a power cut must not leave half a kernel.
+sync -f "$top" "$boot"
+
+# From here to the end takes a moment. An interrupt would only undo it.
+trap '' HUP INT TERM
+activating=1
+# Exchanged in one step, so there is a system named @ at every moment.
+mv --exchange -T -- "$work/next" "$root"
+swapped=1
+# The system being replaced is kept, one at a time, in case this was a mistake.
+# After a restore without a restart, the running system is already the one kept,
+# and what was just replaced never started.
+if [[ $running != /@before-restore ]]; then
+  if [[ -d $old ]]; then
+    had_old=1
+    mv --exchange -T -- "$work/next" "$old"
+  else
+    mv -T -- "$work/next" "$old"
+  fi
+  kept=1
+fi
+for file in "${boot_files[@]}"; do
+  name=${file##*/}
+  boot_changed+=("$name")
+  mv -fT -- "$file" "$boot/$name"
+done
+sync -f "$top" "$boot"
+committed=1
 echo "Snapshot $number takes over at the next start."
