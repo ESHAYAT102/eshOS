@@ -63,6 +63,9 @@ o.bind("ALT + TAB", "Reveal active window on top", hl.dsp.window.bring_to_top())
 
 o.bind("CTRL + ALT + TAB", "Focus on next monitor", hl.dsp.focus({ monitor = "+1" }))
 o.bind("CTRL + ALT + SHIFT + TAB", "Focus on previous monitor", hl.dsp.focus({ monitor = "-1" }))
+-- Also here, since a new account gives Ctrl + Alt + Tab to Herdr's tabs.
+o.bind("SUPER + CTRL + ALT + RIGHT", "Focus on next monitor", hl.dsp.focus({ monitor = "+1" }))
+o.bind("SUPER + CTRL + ALT + LEFT", "Focus on previous monitor", hl.dsp.focus({ monitor = "-1" }))
 
 o.bind("SUPER + code:20", "Expand window left", hl.dsp.window.resize({ x = -100, y = 0, relative = true }))
 o.bind("SUPER + code:21", "Shrink window left", hl.dsp.window.resize({ x = 100, y = 0, relative = true }))

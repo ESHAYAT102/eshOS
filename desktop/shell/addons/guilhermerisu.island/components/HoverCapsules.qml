@@ -91,9 +91,6 @@ Item {
     for (var i = 0; i < values.length; i++) if (values[i].id === id) return values[i]
     return null
   }
-  function focusWorkspace(id) {
-    Hyprland.dispatch("hl.dsp.focus({ workspace = \"" + id + "\" })")
-  }
 
   // --- Weather: the weather addon's current conditions ---
   readonly property var weather: host.addons.isEnabled("weather") ? host.addons.root("weather") : null
@@ -311,7 +308,7 @@ Item {
           delegate: Rectangle {
             id: tile
             required property int modelData
-            readonly property bool current: modelData === capsules.host.focusedWorkspaceId
+            readonly property bool current: modelData === capsules.host.shownWorkspaceId
             readonly property var workspace: capsules.workspaceById(modelData)
             readonly property bool occupied: !!workspace && workspace.toplevels.values.length > 0
             width: capsules.capsuleHeight - 16
@@ -321,13 +318,13 @@ Item {
             Behavior on color { MotionColorAnimation { theme: capsules.theme } }
             Label {
               anchors.horizontalCenter: parent.horizontalCenter
-              text: tile.modelData
+              text: capsules.host.workspaceSlot(tile.modelData)
               color: tile.current || tile.occupied ? "#ffffff" : capsules.faint
             }
             MouseArea {
               anchors.fill: parent
               cursorShape: Qt.PointingHandCursor
-              onClicked: capsules.focusWorkspace(tile.modelData)
+              onClicked: capsules.host.focusWorkspace(tile.modelData)
             }
           }
         }

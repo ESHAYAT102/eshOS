@@ -427,7 +427,15 @@ Addon {
   function keep() {
     if (!confirming) return
     countdown.stop()
-    saver.command = ["python3", helper, "save", configPath, JSON.stringify(applied)]
+    // Also saved for the physical monitor, as the scaling keys do: that copy
+    // loads last, and follows the monitor when a dock renames its port.
+    saver.command = ["bash", "-c",
+      'python3 "$1" save "$2" "$3"\n' +
+      'jq -r \'.[] | select(.disabled | not) | [.output, .scale, .mode, .position, .transform // 0] | @tsv\' <<<"$3" |\n' +
+      'while IFS=$\'\\t\' read -r output scale mode position transform; do\n' +
+      '  eshos-hyprland-monitor-persist "$output" "$scale" "$mode" "$position" "$transform"\n' +
+      'done',
+      "bash", helper, configPath, JSON.stringify(applied)]
     saver.running = true
     previous = []
     applied = []

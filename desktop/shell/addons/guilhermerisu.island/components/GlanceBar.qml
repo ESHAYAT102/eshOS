@@ -130,7 +130,7 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
         }
         Text {
-          text: String(glanceBar.host.focusedWorkspaceId > 0 ? glanceBar.host.focusedWorkspaceId : "1")
+          text: String(glanceBar.host.shownWorkspaceId > 0 ? glanceBar.host.workspaceSlot(glanceBar.host.shownWorkspaceId) : 1)
           color: glanceBar.host.theme.text
           font.family: glanceBar.host.theme.textFontFamily
           font.pixelSize: glanceBar.host.theme.size.callout

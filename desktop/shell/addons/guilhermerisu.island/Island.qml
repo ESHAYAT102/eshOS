@@ -74,9 +74,10 @@ Item {
     ? Pipewire.defaultAudioSink.audio.volume : -1
   readonly property bool muted: !!(Pipewire.defaultAudioSink && Pipewire.defaultAudioSink.audio
     && Pipewire.defaultAudioSink.audio.muted)
-  readonly property string wantedOutput: String(barConfig.output || "DP-1")
-  // The configured output is connected, so the island stays on it; otherwise
-  // it follows the focused monitor.
+  readonly property string wantedOutput: String(barConfig.output || "")
+  // A configured output that is connected keeps the island; otherwise it
+  // follows the focused monitor, and an open view stays where it was opened.
+  property string heldOutput: ""
   readonly property bool outputPinned: {
     var screens = Quickshell.screens
     for (var i = 0; i < screens.length; i++)
@@ -86,6 +87,8 @@ Item {
   readonly property string outputName: {
     if (outputPinned) return wantedOutput
     var screens = Quickshell.screens
+    for (var i = 0; i < screens.length; i++)
+      if (screens[i].name === heldOutput) return heldOutput
     var focused = Hyprland.focusedMonitor
     if (focused && focused.name) return String(focused.name)
     return screens.length ? String(screens[0].name) : ""
@@ -169,20 +172,69 @@ Item {
 
   // ---------- Workspace switches ----------
 
-  // eshOS's bar's workspaces: 1–5 always, and any other up to 10 that
-  // exists. Switching shows them for a moment (see WorkspacePill).
+  // eshOS's bar's workspaces, for the monitor the island is on: each monitor
+  // has 1–10 of its own, which Hyprland numbers in a block of ten per monitor
+  // (see default/hypr/monitor-workspaces.lua). 1–5 always, any other of its
+  // block that exists, then visitors from an unplugged monitor. Switching
+  // shows them for a moment (see WorkspacePill).
+  readonly property var islandMonitor: {
+    var values = Hyprland.monitors.values
+    for (var i = 0; i < values.length; i++) if (values[i].name === outputName) return values[i]
+    return Hyprland.focusedMonitor
+  }
+  readonly property int shownWorkspaceId: islandMonitor && islandMonitor.activeWorkspace ? islandMonitor.activeWorkspace.id : -1
+  // Connector -> block, from the file Hyprland keeps them in.
+  property var workspaceBlocks: ({})
+  function readWorkspaceBlocks(text) {
+    var next = {}
+    String(text || "").split("\n").forEach(function(line) {
+      var fields = line.split("\t")
+      if (fields.length >= 3 && fields[1] !== "") next[fields[1]] = parseInt(fields[0], 10)
+    })
+    workspaceBlocks = next
+  }
+  FileView {
+    path: (Quickshell.env("XDG_STATE_HOME") || root.home + "/.local/state") + "/eshos/monitors/workspaces"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.readWorkspaceBlocks(text())
+    onLoadFailed: root.readWorkspaceBlocks("")
+  }
+  function blockOf(id) { return Math.floor((id - 1) / 10) }
+  function workspaceSlot(id) { return (id - 1) % 10 + 1 }
+  readonly property int workspaceBlock: {
+    var block = islandMonitor ? workspaceBlocks[islandMonitor.name] : undefined
+    if (block !== undefined) return block
+    return shownWorkspaceId > 0 ? blockOf(shownWorkspaceId) : 0
+  }
   readonly property var workspaceIds: {
-    var ids = [1, 2, 3, 4, 5]
+    var base = workspaceBlock * 10
+    var ids = [base + 1, base + 2, base + 3, base + 4, base + 5]
+    var guests = []
     var values = Hyprland.workspaces.values
     for (var i = 0; i < values.length; i++) {
       var id = values[i].id
-      if (id > 0 && id <= 10 && ids.indexOf(id) === -1) ids.push(id)
+      if (id <= 0) continue
+      if (blockOf(id) === workspaceBlock) {
+        if (ids.indexOf(id) === -1) ids.push(id)
+      } else if (values[i].monitor && islandMonitor && values[i].monitor.name === islandMonitor.name) {
+        guests.push(id)
+      }
     }
-    return ids.sort(function(a, b) { return a - b })
+    function ascending(a, b) { return a - b }
+    return ids.sort(ascending).concat(guests.sort(ascending))
+  }
+  function focusWorkspace(id) {
+    Hyprland.dispatch(islandMonitor && blockOf(id) === workspaceBlock
+      ? "o.workspaces.focus(" + workspaceSlot(id) + ", \"" + islandMonitor.name + "\")"
+      : "hl.dsp.focus({ workspace = \"" + id + "\" })")
   }
   readonly property int focusedWorkspaceId: Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : -1
   onFocusedWorkspaceIdChanged: {
-    if (activities.ready && settings.workspaceHud && focusedWorkspaceId > 0) showFeedback("", 1200, "workspaces")
+    // A pinned island says nothing about the other monitors' workspaces.
+    var elsewhere = outputPinned && Hyprland.focusedMonitor && Hyprland.focusedMonitor.name !== outputName
+    if (activities.ready && settings.workspaceHud && focusedWorkspaceId > 0 && !elsewhere) showFeedback("", 1200, "workspaces")
   }
 
   // ---------- Device live activities: battery, Bluetooth ----------
@@ -282,6 +334,8 @@ Item {
   property bool switchingSurface: false
 
   onViewChanged: {
+    if (!surfaceOpenFor(view) && view !== "polkit") heldOutput = ""
+    else if (!heldOutput) heldOutput = outputName
     if (view === "rest" && updateAnnouncePending) Qt.callLater(announceUpdate)
     surfaceContentReady = false
     switchingSurface = surfaceOpenFor(previousView) && surfaceOpenFor(view)

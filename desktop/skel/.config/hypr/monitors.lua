@@ -1,2 +1,6 @@
-hl.monitor({ output = "HDMI-A-1", mode = "1920x1080@60", position = "0x0", scale = 1 })
-hl.monitor({ output = "eDP-1", mode = "1920x1080@60", position = "0x0", scale = 1.6, icc = os.getenv("HOME") .. "/.config/hypr/color/CMN141E.icc" })
+-- Your monitors. Settings > Displays in the island writes here, and you can too.
+-- With no line of its own a monitor runs at its preferred mode, next to the
+-- others. Run `hyprctl monitors` for the names. For example:
+--
+-- hl.monitor({ output = "eDP-1", mode = "preferred", position = "0x0", scale = 1.6 })
+-- hl.monitor({ output = "HDMI-A-1", mode = "preferred", position = "auto-right", scale = 1 })

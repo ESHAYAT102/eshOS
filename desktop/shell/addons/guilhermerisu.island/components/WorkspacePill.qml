@@ -5,12 +5,12 @@ import Quickshell.Hyprland
 // (solid with windows, faint when empty), and a white capsule with the current
 // workspace's number that slides from the one you left. Its neutral accent
 // follows the appearance preference. The workspaces are
-// eshOS's bar's: 1–5 always, and any other up to 10 that exists.
+// eshOS's bar's, for this monitor (see Island.workspaceIds).
 IslandPill {
   id: pill
   readonly property int slot: 18
   readonly property int gap: 6
-  readonly property int focusedIndex: host.workspaceIds.indexOf(host.focusedWorkspaceId)
+  readonly property int focusedIndex: host.workspaceIds.indexOf(host.shownWorkspaceId)
   shown: host.workspacesPill
   // caelestia: as a pill, the dots get the same snug margin as the clock.
   pillWidth: Math.max(host.workspaceIds.length * (slot + gap) + (host.settings.notch ? 42 : 30), host.restingWidth)
@@ -63,7 +63,7 @@ IslandPill {
       Behavior on x { MotionAnimation { theme: pill.host.theme; pace: "expressive" } }
       Text {
         anchors.centerIn: parent
-        text: pill.host.focusedWorkspaceId
+        text: pill.host.workspaceSlot(pill.host.shownWorkspaceId)
         color: pill.host.settings.colorfulLiveActivities ? "#000000" : pill.host.theme.accentText
         font.family: pill.host.theme.textFontFamily
         font.letterSpacing: pill.host.theme.tracking(pill.host.theme.textFontFamily, pill.host.theme.size.callout)
