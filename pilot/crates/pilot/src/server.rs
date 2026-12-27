@@ -22,6 +22,7 @@ pub fn run() -> Result<(), String> {
     let engine = Engine::new();
     let _ = engine.desk().map_err(|e| eprintln!("The desktop is not ready yet: {e}"));
     pilot_voice::recover_echo(&crate::ears::runtime());
+    pilot_voice::restore_hud();
     migrate_dictation();
     house_keeping(&engine);
     for stream in listener.incoming().flatten() {

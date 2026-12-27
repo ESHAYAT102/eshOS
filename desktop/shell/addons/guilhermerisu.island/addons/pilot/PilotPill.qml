@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Effects
-import QtQuick.Shapes
 import "../../components"
 
 // Pilot on the island while its view is closed (see PilotAddon): thinking or
@@ -32,8 +31,8 @@ Item {
     wanted: pill.pilot.receiving && !pill.pilot.open
   }
 
-  // Leading: Siri's dots while thinking; while acting, a pointer in a ring
-  // with an arc going slowly round it; then the check or the mark.
+  // Leading: Siri's dots while thinking; a wave of dots while acting; then the
+  // check or the mark.
   Item {
     id: lead
     anchors.left: parent.left
@@ -75,36 +74,11 @@ Item {
       layer.effect: MultiEffect { brightness: -0.85 }
     }
 
-    Item {
-      anchors.fill: parent
+    WaveDots {
+      anchors.centerIn: parent
       visible: pill.pilot.phase === "acting"
-      Rectangle {
-        anchors.fill: parent
-        radius: width / 2
-        color: "transparent"
-        border.width: 2
-        border.color: pill.theme.accentFill("medium")
-      }
-      Shape {
-        id: arc
-        anchors.fill: parent
-        preferredRendererType: Shape.CurveRenderer
-        ShapePath {
-          fillColor: "transparent"
-          strokeColor: pill.theme.accent
-          strokeWidth: 2
-          capStyle: ShapePath.RoundCap
-          PathAngleArc { centerX: 12; centerY: 12; radiusX: 11; radiusY: 11; startAngle: -90; sweepAngle: 100 }
-        }
-      }
-      AmbientRotation { target: arc; period: 2200; running: pill.shown && pill.pilot.phase === "acting" }
-      Text {
-        anchors.centerIn: parent
-        text: "󰇀"
-        color: pill.theme.text
-        font.family: pill.theme.fontFamily
-        font.pixelSize: 13
-      }
+      running: visible && pill.shown
+      color: pill.theme.accent
     }
 
     Rectangle {

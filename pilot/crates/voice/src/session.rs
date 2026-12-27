@@ -187,6 +187,8 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
             match &mut engine {
                 // They are dictating with VoxType's own key: those words are not for Pilot.
                 Engine::Voxtype if crate::voxtype::state() == "recording" => return Ok(Some(Event::Nothing)),
+                // Never say it listens when nothing answers.
+                Engine::Wispr(_) if wispr::dictating().is_none() => return Err("Wispr Flow stopped answering".into()),
                 Engine::Wispr(_) if continuous && wispr::dictating() != Some(true) => return Ok(Some(Event::Nothing)),
                 Engine::Wispr(_) if wispr::dictating() == Some(false) => return collect(engine, mic, inbox, out, true, continuous),
                 _ => {}

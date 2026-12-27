@@ -1,6 +1,7 @@
 //! Dictation for Pilot: see DESIGN.md. One microphone reader measures the level
 //! and finds the end of speech for every source; VoxType or Wispr Flow turns the
 //! speech into words.
+mod hud;
 mod echo;
 mod mic;
 mod near;
@@ -17,6 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub use echo::{Echo, NODE as CLEAN_MIC, recover as recover_echo};
+pub use hud::restore as restore_hud;
 pub use mic::mics;
 pub use speech::{Detector, Heard};
 pub use text::clean;

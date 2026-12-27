@@ -6,7 +6,7 @@
 //! It puts the words into the field that has the focus: through fcitx5 where
 //! that runs, else with the clipboard and a paste key. The island's field tells
 //! us. A clipboard change alone cannot identify the source of the text.
-use crate::{Source, has, home};
+use crate::{Source, has, home, hud};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -71,7 +71,8 @@ impl Dictation {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        call("Start")?;
+        hud::hide();
+        call("Start").inspect_err(|_| hud::show_later())?;
         Ok(Dictation { open: true })
     }
 
@@ -89,18 +90,22 @@ impl Dictation {
 /// cancel, so it is looked at a little longer.
 impl Drop for Dictation {
     fn drop(&mut self) {
-        if !self.open {
-            return;
+        if self.open {
+            discard();
         }
-        let _ = call("Cancel");
-        let until = Instant::now() + Duration::from_millis(1200);
-        while Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(100));
-            match dictating() {
-                Some(true) => drop(call("Cancel")),
-                Some(false) => {}
-                None => return,
-            }
+        hud::show_later();
+    }
+}
+
+fn discard() {
+    let _ = call("Cancel");
+    let until = Instant::now() + Duration::from_millis(1200);
+    while Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(100));
+        match dictating() {
+            Some(true) => drop(call("Cancel")),
+            Some(false) => {}
+            None => return,
         }
     }
 }

@@ -76,6 +76,11 @@ fn run(args: &[String]) -> Result<String, String> {
     let first = || rest.first().cloned().ok_or("What about it? See eshos-pilot help.".to_string());
     match args.first().map(String::as_str).unwrap_or("help") {
         "daemon" => server::run().map(|_| String::new()),
+        // For the service, after the daemon stops or dies.
+        "restore-hud" => {
+            pilot_voice::restore_hud();
+            Ok(String::new())
+        }
         "mcp" => mcp::run().map(|_| String::new()),
         "ask" => call(json!({"op": "ask", "text": rest.join(" ")})).map(text),
         "do" => {

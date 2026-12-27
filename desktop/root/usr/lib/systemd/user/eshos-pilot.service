@@ -9,6 +9,8 @@ ConditionEnvironment=WAYLAND_DISPLAY
 [Service]
 Type=simple
 ExecStart=/usr/bin/eshos-pilot daemon
+# Gives Wispr Flow its bar back if Pilot was hiding it.
+ExecStopPost=-/usr/bin/eshos-pilot restore-hud
 Restart=always
 RestartSec=1
 # The agents it starts go with it.
