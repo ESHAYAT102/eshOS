@@ -1,7 +1,7 @@
 //! One capture, from the key press to the words.
 use crate::mic::Mic;
 use crate::speech::{Detector, Heard, RATE};
-use crate::voxtype::Recording;
+use crate::voxtype::Transcription;
 use crate::whisper::Pass;
 use crate::wispr::{self, Dictation};
 use crate::{Event, Msg, Options, Out};
@@ -23,6 +23,8 @@ const PLAYBACK_CHECK: Duration = Duration::from_millis(150);
 // Long enough for Pilot to finish what it is typing first.
 const FOCUS_WAIT: Duration = Duration::from_secs(20);
 const WISPR_IDLE: Duration = Duration::from_secs(240);
+/// All silence for this long: see whether the microphone is muted.
+const DEAF: Duration = Duration::from_secs(2);
 
 /// Only one capture at a time: a new one waits until the last has let go of the
 /// microphone and of VoxType or Wispr Flow.
@@ -30,7 +32,7 @@ static TURN: Mutex<()> = Mutex::new(());
 
 enum Engine {
     Whisper,
-    Voxtype(Recording),
+    Voxtype,
     Wispr(Dictation),
 }
 
@@ -76,7 +78,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
     }
     let mic = Mic::open(&opts.mic, to.clone())?;
     let mut engine = match source {
-        "voxtype" => Engine::Voxtype(Recording::start()?),
+        "voxtype" => Engine::Voxtype,
         "wispr" => Engine::Wispr(Dictation::start()?),
         _ => Engine::Whisper,
     };
@@ -86,9 +88,10 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
     let mut discarded = 0;
     let mut listening = false;
     let mut levelled = 0;
-    // whisper: the pass under way, and whether it reads the whole request.
+    // whisper and VoxType: the pass under way, and whether it reads the whole request.
     let mut passes = 0;
-    let mut pass: Option<(Pass, bool)> = None;
+    // It is only held to end it.
+    let mut pass: Option<(Box<dyn std::any::Any>, bool)> = None;
     let mut last_pass = Instant::now();
     let mut partial = String::new();
     // The whole request, read during the pause.
@@ -98,6 +101,9 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
     let mut by_hand = false;
     let mut waiting_since = 0;
     let mut checked_playback = Instant::now();
+    // A working microphone is never exactly silent.
+    let mut heard_anything = false;
+    let mut asked_mute = false;
 
     loop {
         if out.cancelled() {
@@ -114,6 +120,13 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
             Ok(Msg::Finish) => by_hand = true,
             Ok(Msg::MicEnded) => return Err("The microphone stopped working".into()),
             Ok(Msg::Audio(chunk)) => {
+                heard_anything |= chunk.iter().any(|&s| s.unsigned_abs() > 1);
+                if !heard_anything && !asked_mute && begun.elapsed() > DEAF {
+                    asked_mute = true;
+                    if crate::echo::muted(&opts.mic) {
+                        return Err("The microphone is muted".into());
+                    }
+                }
                 sound.extend_from_slice(&chunk);
                 if detector.push(&chunk) == Heard::Started {
                     last_pass = Instant::now();
@@ -160,8 +173,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
         if !listening {
             let ready = !sound.is_empty()
                 && match &mut engine {
-                    Engine::Whisper => true,
-                    Engine::Voxtype(r) => r.ready()?,
+                    Engine::Whisper | Engine::Voxtype => true,
                     Engine::Wispr(_) => wispr::dictating() == Some(true),
                 };
             if ready {
@@ -184,11 +196,10 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
         if looked.elapsed() > Duration::from_millis(300) {
             looked = Instant::now();
             match &mut engine {
-                Engine::Voxtype(r) if !r.idle() && crate::voxtype::state() == "recording" => {}
-                Engine::Voxtype(_) if continuous => return Ok(Some(Event::Nothing)),
-                Engine::Voxtype(_) => return collect(engine, mic, inbox, out, true),
+                // They are dictating with VoxType's own key: those words are not for Pilot.
+                Engine::Voxtype if crate::voxtype::state() == "recording" => return Ok(Some(Event::Nothing)),
                 Engine::Wispr(_) if continuous && wispr::dictating() != Some(true) => return Ok(Some(Event::Nothing)),
-                Engine::Wispr(_) if wispr::dictating() == Some(false) => return collect(engine, mic, inbox, out, true),
+                Engine::Wispr(_) if wispr::dictating() == Some(false) => return collect(engine, mic, inbox, out, true, continuous),
                 _ => {}
             }
         }
@@ -216,10 +227,20 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
         if over && loud() {
             return Ok(Some(Event::Nothing));
         }
+        // A bit of the video taken for speech would end the turn with nothing
+        // said, and the person's next words would be lost while it is read.
+        if over && !by_hand && continuous && opts.mic == crate::echo::NODE {
+            let ago = sound.len().saturating_sub(from) * 1000 / RATE + 1000;
+            if Instant::now().checked_sub(Duration::from_millis(ago as u64)).is_some_and(|since| !crate::echo::vouched(since)) {
+                detector.reset();
+                waiting_since = sound.len();
+                continue;
+            }
+        }
 
-        if !matches!(engine, Engine::Whisper) {
+        if matches!(engine, Engine::Wispr(_)) {
             if over {
-                if continuous && matches!(engine, Engine::Wispr(_)) {
+                if continuous {
                     if !wait_for_focus(inbox, out, true, guard) {
                         if out.cancelled() || loud() {
                             return Ok(Some(Event::Nothing));
@@ -230,7 +251,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                         return Ok(Some(Event::Nothing));
                     }
                 }
-                return collect(engine, mic, inbox, out, false);
+                return collect(engine, mic, inbox, out, false, continuous);
             }
             continue;
         }
@@ -247,7 +268,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                 out.send(Event::Resumed);
             }
         }
-        let mut read = |all: bool, pass: &mut Option<(Pass, bool)>, last_pass: &mut Instant| {
+        let mut read = |all: bool, pass: &mut Option<(Box<dyn std::any::Any>, bool)>, last_pass: &mut Instant| {
             // Letting go of the last pass first frees the server for this one.
             *pass = None;
             passes += 1;
@@ -256,10 +277,17 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
             } else {
                 sound.len()
             };
-            *pass = Some((Pass::start(passes, &sound[from.min(end)..end], to.clone()), all));
+            let part = &sound[from.min(end)..end];
+            let reading: Box<dyn std::any::Any> = match engine {
+                Engine::Voxtype => Box::new(Transcription::start(passes, part, to.clone())),
+                _ => Box::new(Pass::start(passes, part, to.clone())),
+            };
+            *pass = Some((reading, all));
             *last_pass = Instant::now();
         };
-        if continuous {
+        // VoxType reads during the pause also in a conversation, so that a noise
+        // with no words in it leaves Pilot listening.
+        if continuous && matches!(engine, Engine::Whisper) {
             if over {
                 read(true, &mut pass, &mut last_pass);
                 drop(mic);
@@ -291,7 +319,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                 out.send(Event::Transcribing);
                 return finish_whisper(inbox, passes);
             }
-        } else if pass.is_none() && last_pass.elapsed() >= PARTIAL {
+        } else if matches!(engine, Engine::Whisper) && pass.is_none() && last_pass.elapsed() >= PARTIAL {
             read(false, &mut pass, &mut last_pass);
         }
     }
@@ -339,9 +367,9 @@ fn finish_whisper(inbox: &Receiver<Msg>, pass: u64) -> Result<Option<Event>, Str
     }
 }
 
-/// Stops VoxType or Wispr Flow and waits for its words. `ended`: it stopped by
+/// Stops Wispr Flow and waits for its words. `ended`: it stopped by
 /// itself, perhaps because the person dismissed it, so there may be none.
-fn collect(mut engine: Engine, mic: Mic, inbox: &Receiver<Msg>, out: &Out, ended: bool) -> Result<Option<Event>, String> {
+fn collect(mut engine: Engine, mic: Mic, inbox: &Receiver<Msg>, out: &Out, ended: bool, continuous: bool) -> Result<Option<Event>, String> {
     drop(mic);
     if out.cancelled() {
         return Ok(None);
@@ -349,13 +377,11 @@ fn collect(mut engine: Engine, mic: Mic, inbox: &Receiver<Msg>, out: &Out, ended
     out.send(Event::Transcribing);
     if !ended {
         match &mut engine {
-            Engine::Voxtype(r) => r.stop()?,
             Engine::Wispr(d) => d.stop()?,
-            Engine::Whisper => {}
+            Engine::Whisper | Engine::Voxtype => {}
         }
     }
     let stopped = Instant::now();
-    let mut idle: Option<Instant> = None;
     let mut field: Option<(String, Instant)> = None;
     loop {
         match inbox.recv_timeout(Duration::from_millis(5)) {
@@ -364,20 +390,6 @@ fn collect(mut engine: Engine, mic: Mic, inbox: &Receiver<Msg>, out: &Out, ended
             _ => {}
         }
         match &mut engine {
-            Engine::Voxtype(r) => {
-                if let Some(words) = r.words() {
-                    return Ok(Some(said(words)));
-                }
-                // Idle without a file: it heard nothing, or was cancelled with its own key.
-                if !r.idle() {
-                    idle = None;
-                } else if idle.get_or_insert_with(Instant::now).elapsed() > Duration::from_millis(400) {
-                    return Ok(Some(Event::Nothing));
-                }
-                if stopped.elapsed() > Duration::from_secs(60) {
-                    return Err("VoxType did not hand over the words".into());
-                }
-            }
             Engine::Wispr(d) => {
                 // Long text can arrive in pieces, so it has to rest for a moment.
                 if let Some((text, at)) = &field && at.elapsed() > Duration::from_millis(60) {
@@ -387,11 +399,16 @@ fn collect(mut engine: Engine, mic: Mic, inbox: &Receiver<Msg>, out: &Out, ended
                 if ended && stopped.elapsed() > Duration::from_millis(2500) {
                     return Ok(Some(Event::Nothing));
                 }
+                // While it goes on listening, nothing said is missed for long:
+                // its words come within a second or two, or there are none.
+                if continuous && stopped.elapsed() > Duration::from_millis(4000) && wispr::dictating() == Some(false) {
+                    return Ok(Some(Event::Nothing));
+                }
                 if stopped.elapsed() > Duration::from_secs(10) {
                     return Err("Wispr Flow did not hand over the words".into());
                 }
             }
-            Engine::Whisper => return Ok(None),
+            Engine::Whisper | Engine::Voxtype => return Ok(None),
         }
     }
 }

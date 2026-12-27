@@ -3,6 +3,7 @@
 //! whisper.cpp server turns the speech into words.
 mod echo;
 mod mic;
+mod near;
 mod playback;
 mod session;
 mod speech;
@@ -67,8 +68,8 @@ pub struct Options {
     /// "auto", "voxtype", "wispr" or "whisper".
     pub source: String,
     /// A PipeWire source's name; empty is the default one. `file:/a.wav` plays a
-    /// 16 kHz mono recording instead, for tests. VoxType and Wispr Flow record
-    /// with the microphone chosen in their own settings.
+    /// 16 kHz mono recording instead, for tests. Wispr Flow records with
+    /// the microphone chosen in its own settings.
     pub mic: String,
     pub silence_ms: u64,
     pub auto_stop: bool,

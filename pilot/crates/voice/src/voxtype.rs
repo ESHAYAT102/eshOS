@@ -1,10 +1,14 @@
-//! VoxType, eshOS's own dictation. Its daemon records and transcribes; asked with
-//! `--file`, it writes the words there and neither types nor copies them.
-use crate::{Source, has, runtime};
+//! VoxType, eshOS's own dictation. Pilot records itself and has `voxtype
+//! transcribe` read the file: VoxType's own recording pauses whatever plays,
+//! also when all it then hears is a noise.
+use crate::{Msg, Source, clean, has, runtime};
+use std::io::{Read, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::Sender;
 
 pub fn detect() -> Source {
     let installed = has("voxtype");
@@ -29,148 +33,84 @@ pub fn state() -> String {
     std::fs::read_to_string(runtime("voxtype/state")).unwrap_or_default().trim().to_string()
 }
 
-/// VoxType writes this next to the words when they are complete.
-fn done(file: &Path) -> PathBuf {
-    file.with_extension("txt.done")
-}
-
-/// Ours: lies there while VoxType works for us.
-fn open(file: &Path) -> PathBuf {
-    file.with_extension("open")
-}
-
-fn record(args: &[&str]) -> Result<Child, String> {
-    Command::new("voxtype")
-        .arg("record")
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "VoxType could not be started".into())
-}
-
-/// Discards what VoxType is at, and waits until it has.
-fn settle() {
-    if let Ok(mut child) = record(&["cancel"]) {
-        let _ = child.wait();
-    }
-    let until = Instant::now() + Duration::from_secs(2);
-    while state() != "idle" && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
-/// Whether an earlier Pilot ended in the middle of a recording, which VoxType
-/// would then go on with. Clears what it left.
-fn abandoned(dir: &Path) -> bool {
-    let mut found = false;
+/// An earlier Pilot, of an older version, may have died while VoxType recorded
+/// for it, and VoxType would go on.
+pub fn recover() {
+    let dir = runtime("eshos-pilot-voice");
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let pid = name.split('-').next().unwrap_or_default();
-        if !Path::new("/proc").join(pid).exists() {
-            found |= name.ends_with(".open");
+        if !Path::new("/proc").join(name.split('-').next().unwrap_or_default()).exists() {
+            if name.ends_with(".open") {
+                let _ = Command::new("voxtype").args(["record", "cancel"]).status();
+            }
             let _ = std::fs::remove_file(entry.path());
         }
     }
-    found
 }
 
-pub struct Recording {
+/// One reading of the sound, in the background. Dropping it ends it.
+pub struct Transcription {
     file: PathBuf,
-    starting: Option<Child>,
-    /// VoxType still holds something of ours.
-    open: bool,
+    child: Option<Child>,
+    dropped: Arc<AtomicBool>,
 }
 
-impl Recording {
-    pub fn start() -> Result<Recording, String> {
+impl Transcription {
+    pub(crate) fn start(pass: u64, sound: &[i16], to: Sender<Msg>) -> Transcription {
+        static COUNT: AtomicU64 = AtomicU64::new(0);
         // The runtime folder is in memory and only this person can read it.
         let dir = runtime("eshos-pilot-voice");
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        if abandoned(&dir) {
-            settle();
-        }
-        if state() != "idle" {
-            return Err("VoxType is already recording".into());
-        }
-        static COUNT: AtomicU64 = AtomicU64::new(0);
-        let file = dir.join(format!("{}-{}.txt", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed)));
-        let _ = std::fs::write(open(&file), "");
-        let starting = record(&["start", &format!("--file={}", file.display()), "--no-osd", "--no-auto-submit"])
-            .inspect_err(|_| drop(std::fs::remove_file(open(&file))))?;
-        Ok(Recording { file, starting: Some(starting), open: true })
-    }
-
-    /// Whether it records by now.
-    pub fn ready(&mut self) -> Result<bool, String> {
-        if let Some(child) = &mut self.starting {
-            match child.try_wait() {
-                Ok(None) => return Ok(false),
-                Ok(Some(s)) if s.success() => self.starting = None,
-                _ => {
-                    self.open = false;
-                    return Err("VoxType could not start recording".into());
-                }
+        let file = dir.join(format!("{}-{}.wav", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed)));
+        let dropped = Arc::new(AtomicBool::new(false));
+        let spawn = || -> std::io::Result<Child> {
+            std::fs::create_dir_all(&dir)?;
+            let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&file)?;
+            out.write_all(&crate::whisper::wav(sound))?;
+            Command::new("voxtype").arg("transcribe").arg(&file).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
+        };
+        let mut child = spawn().ok();
+        let output = child.as_mut().and_then(|c| c.stdout.take());
+        let gone = dropped.clone();
+        std::thread::spawn(move || {
+            let mut said = String::new();
+            let result = match output.map(|mut o| o.read_to_string(&mut said)) {
+                Some(Ok(_)) => words(&said).map(clean).ok_or_else(|| "VoxType could not read the recording".into()),
+                _ => Err("VoxType could not be started".into()),
+            };
+            if !gone.load(Ordering::Acquire) {
+                let _ = to.send(Msg::Words { pass, result });
             }
-        }
-        Ok(state() == "recording")
-    }
-
-    pub fn stop(&mut self) -> Result<(), String> {
-        let ok = record(&["stop"])?.wait().is_ok_and(|s| s.success());
-        if ok { Ok(()) } else { Err("VoxType could not stop recording".into()) }
-    }
-
-    /// The words, once they are all there. A VoxType that does not mark them as
-    /// complete still ends them with a line break.
-    pub fn words(&mut self) -> Option<String> {
-        let complete = done(&self.file).is_file();
-        let text = std::fs::read_to_string(&self.file).unwrap_or_default();
-        if !complete && (!text.ends_with('\n') || state() != "idle") {
-            return None;
-        }
-        self.open = false;
-        Some(crate::clean(&text))
-    }
-
-    pub fn idle(&self) -> bool {
-        self.starting.is_none() && state() == "idle"
+        });
+        Transcription { file, child, dropped }
     }
 }
 
-/// Discards what VoxType still holds. A cancel sent before its start arrived
-/// would be lost, so the start is waited for.
-impl Drop for Recording {
+/// It tells what it does first; the words follow "Processing …".
+fn words(said: &str) -> Option<&str> {
+    let at = said.find("\nProcessing ")? + 1;
+    Some(said[at..].split_once('\n')?.1.trim())
+}
+
+impl Drop for Transcription {
     fn drop(&mut self) {
-        if let Some(mut child) = self.starting.take() {
+        self.dropped.store(true, Ordering::Release);
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
             let _ = child.wait();
         }
-        if self.open {
-            settle();
-        }
-        for file in [open(&self.file), done(&self.file), self.file.clone()] {
-            let _ = std::fs::remove_file(file);
-        }
+        let _ = std::fs::remove_file(&self.file);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::words;
 
     #[test]
-    fn finds_a_recording_whose_pilot_is_gone() {
-        let dir = std::env::temp_dir().join(format!("pilot-voxtype-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let mine = dir.join(format!("{}-0.open", std::process::id()));
-        // No process can have this number.
-        let gone = dir.join("99999999-0.open");
-        std::fs::write(&mine, "").unwrap();
-        assert!(!abandoned(&dir));
-        std::fs::write(&gone, "").unwrap();
-        assert!(abandoned(&dir));
-        assert!(mine.exists() && !gone.exists());
-        std::fs::remove_dir_all(&dir).unwrap();
+    fn takes_the_words_from_what_it_prints() {
+        let said = "Loading audio file: \"a.wav\"\nAudio format: 16000 Hz, 1 channel(s), Int\nProcessing 32000 samples (2.00s)...\n\n Close this window.\n";
+        assert_eq!(words(said), Some("Close this window."));
+        assert_eq!(words(&said.replace(" Close this window.", "")), Some(""));
+        assert_eq!(words("Loading audio file: \"a.wav\"\n"), None);
     }
 }

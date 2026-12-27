@@ -108,6 +108,11 @@ the same work for new installs.
 | Boot splash or initramfs files | `eshos-update-boot-splash`. `eshos-boot-sync-initcpio` does nothing on eshOS and reports success. |
 | Fonts or icons from `assets/` | Install to the paths in `image/build-image.sh`, then `fc-cache` or `gtk-update-icon-cache` |
 
+A change to Pilot (`pilot/`) reaches nobody until `tools/build-pilot.sh` rebuilds the
+binary and a release installs it, pinned as in 5.8 (`pin=`, `sum=`). `release.py check`
+fails while the built binary has no release. The script must replace `/usr/bin/eshos-pilot`
+with `mv`; the running daemon notices and restarts.
+
 A change to the installer (`iso/`) reaches nobody unless the ISO is rebuilt.
 
 ## Rules a script must follow

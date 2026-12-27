@@ -10,6 +10,7 @@ download. Each embedded file is marked with the source it came from.
 """
 import argparse
 import base64
+import hashlib
 import importlib.machinery
 import importlib.util
 from pathlib import Path
@@ -178,6 +179,13 @@ def check():
             for found in BLOCK.finditer(script.read_text()):
                 if found[0] != block(found["source"]):
                     problems.append(f"{found['source']} differs from the copy in {latest}.sh (run sync {latest})")
+    # Pilot is a built program a release fetches: a rebuilt one reaches nobody
+    # until a release pins it.
+    built = REPO / "pilot/bin/eshos-pilot.zst"
+    pinned = [found[1] for version in versions if (script := UPDATES / f"{version}.sh").is_file()
+              for found in [re.search(r"^sum=([0-9a-f]{64})$", script.read_text(), re.M)] if found]
+    if built.is_file() and pinned and hashlib.sha256(built.read_bytes()).hexdigest() != pinned[-1]:
+        problems.append("pilot/bin/eshos-pilot.zst has no release: add one that installs it")
     if problems:
         raise SystemExit("\n".join(problems))
     print(f"Releases are consistent. Latest: {versions[-1] if versions else 'none listed'}.")

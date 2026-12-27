@@ -47,8 +47,18 @@ fn house_keeping(engine: &Arc<Engine>) {
             if engine.board.get().continuous && engine.desk().and_then(|d| d.unlocked()).is_err() {
                 engine.stop();
             }
+            // Replaced by an update: an old daemon must not go on. Its service
+            // starts the new one.
+            if std::env::var_os("INVOCATION_ID").is_some() && engine.board.get().phase == Phase::Idle && replaced() {
+                std::process::exit(0);
+            }
         }
     });
+}
+
+/// Whether the program this daemon runs from is no longer the one on disk.
+fn replaced() -> bool {
+    std::fs::read_link("/proc/self/exe").is_ok_and(|exe| exe.to_string_lossy().ends_with(" (deleted)"))
 }
 
 /// Puts the settings into effect; Hyprland reads the shortcuts from them itself.

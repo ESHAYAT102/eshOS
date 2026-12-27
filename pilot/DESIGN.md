@@ -160,9 +160,18 @@ Flow record it too. Playback is not rerouted. It is skipped for headphones, and
 `echo_cancel = off` turns it off. If the daemon dies the child dies with it, and
 the next start puts the chosen microphone back and stops Wispr Flow.
 
+The canceller can leave bits of loud media that pass for a voice. In a
+conversation a turn therefore only ends if the raw microphone also heard someone
+over what the speakers were playing (`near.rs`); otherwise it goes on listening.
+
+Nothing playing is paused, muted or turned down. VoxType is for that reason never
+asked to record, since its recording pauses media players: Pilot records and has
+`voxtype transcribe` read the file.
+
 It cannot undo everything: media about as loud as the person, at the microphone,
-garbles some of their words, and it only removes what this computer plays, not
-a television or other people.
+garbles their words. Wispr Flow copes far better with what is left than VoxType's
+local model. It only removes what this computer plays, not a television or other
+people.
 
 ## `connect`
 
