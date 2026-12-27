@@ -325,11 +325,6 @@ pub fn listen(engine: &Arc<Engine>) {
                 }
                 Event::Level(level) => engine.board.level(level),
                 Event::Transcribing => state(if pastes { "pasting" } else { "transcribing" }),
-                Event::Partial(text) => engine.board.update(|ui| {
-                    if engine.ears.current(opening) {
-                        ui.transcript = text;
-                    }
-                }),
                 Event::Likely(text) => {
                     engine.board.update(|ui| {
                         if engine.ears.current(opening) {

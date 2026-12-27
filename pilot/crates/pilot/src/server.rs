@@ -22,12 +22,24 @@ pub fn run() -> Result<(), String> {
     let engine = Engine::new();
     let _ = engine.desk().map_err(|e| eprintln!("The desktop is not ready yet: {e}"));
     pilot_voice::recover_echo(&crate::ears::runtime());
+    migrate_dictation();
     house_keeping(&engine);
     for stream in listener.incoming().flatten() {
         let engine = engine.clone();
         std::thread::spawn(move || client(&engine, stream));
     }
     Ok(())
+}
+
+/// An older "auto" or "whisper" becomes whichever dictation is installed.
+fn migrate_dictation() {
+    let old = pilot_config::saved("dictation").is_some_and(|v| !pilot_config::DICTATION.contains(&v.as_str()));
+    if old
+        && let Some(source) = pilot_voice::pick("").filter(|s| s.installed)
+        && let Err(why) = pilot_config::set("dictation", &source.id)
+    {
+        eprintln!("Could not move the dictation setting: {why}");
+    }
 }
 
 /// Notices settings edited by hand, and lets idle agents go.

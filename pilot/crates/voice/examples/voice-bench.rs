@@ -4,7 +4,7 @@
 //!
 //! MIC is `play:SINK` (the clip is played into that PipeWire sink and its monitor
 //! is recorded; `play:SINK:SOURCE` records another source, `play:SINK:` the
-//! default one) or `file` (whisper only). Next to each clip
+//! default one) or `file`. Next to each clip
 //! lies a .txt with its words. Use a PipeWire of its own, never the desktop's.
 use pilot_voice::{Capture, Event, Options};
 use std::process::Command;
@@ -44,12 +44,12 @@ fn spread(name: &str, mut ms: Vec<u128>) {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args == ["detect"] {
-        println!("{:#?}\nauto: {:?}\nmicrophones: {}", pilot_voice::detect(), pilot_voice::pick("auto").map(|s| s.id), pilot_voice::mics().len());
+        println!("{:#?}\ndefault: {:?}\nmicrophones: {}", pilot_voice::detect(), pilot_voice::pick("").map(|s| s.id), pilot_voice::mics().len());
         return;
     }
     let [source, mic, runs, clips @ ..] = &args[..] else { panic!("voice-bench SOURCE MIC RUNS CLIP.wav…") };
     let runs: usize = runs.parse().unwrap();
-    let (mut listening, mut fin, mut likely, mut partial) = (vec![], vec![], vec![], vec![]);
+    let (mut listening, mut fin, mut likely) = (vec![], vec![], vec![]);
     let (mut wrong, mut total, mut failed) = (0, 0, 0);
     for clip in clips.iter().cycle().take(runs.max(clips.len())) {
         let text = std::fs::read_to_string(clip.replace(".wav", ".txt")).unwrap();
@@ -73,7 +73,7 @@ fn main() {
         let (_capture, events) = Capture::start(opts).unwrap();
         let mut spoken = begun;
         let mut player: Option<std::thread::JoinHandle<Instant>> = None;
-        let (mut first_partial, mut first_likely) = (false, None);
+        let mut first_likely = None;
         let mut heard = String::new();
         for event in events {
             let now = Instant::now();
@@ -88,10 +88,6 @@ fn main() {
                             Instant::now()
                         }));
                     }
-                }
-                Event::Partial(_) if !first_partial => {
-                    first_partial = true;
-                    partial.push(now.duration_since(begun).as_millis());
                 }
                 Event::Likely(_) => first_likely = Some(now),
                 Event::Resumed => first_likely = None,
@@ -126,7 +122,6 @@ fn main() {
     }
     println!("{source} through {mic}, silence {} ms, {failed} failed", silence());
     spread("start -> Listening", listening);
-    spread("start -> first Partial", partial);
     spread("end of speech -> Likely", likely);
     spread("end of speech -> Final", fin.clone());
     spread("  of which after the silence wait", fin.iter().map(|m| m.saturating_sub(silence() as u128)).collect());

@@ -2,7 +2,6 @@
 use crate::mic::Mic;
 use crate::speech::{Detector, Heard, RATE};
 use crate::voxtype::Transcription;
-use crate::whisper::Pass;
 use crate::wispr::{self, Dictation};
 use crate::{Event, Msg, Options, Out};
 use std::sync::Mutex;
@@ -16,7 +15,6 @@ const LIKELY_MS: u64 = 280;
 /// The whole request is read from here on, so that it is ready when the pause is long enough.
 const READ_MS: u64 = 150;
 /// Between two looks at the words so far.
-const PARTIAL: Duration = Duration::from_millis(600);
 /// A request is a sentence, not a lecture.
 const LONGEST: usize = RATE * 120;
 const PLAYBACK_CHECK: Duration = Duration::from_millis(150);
@@ -31,7 +29,6 @@ const DEAF: Duration = Duration::from_secs(2);
 static TURN: Mutex<()> = Mutex::new(());
 
 enum Engine {
-    Whisper,
     Voxtype,
     Wispr(Dictation),
 }
@@ -80,7 +77,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
     let mut engine = match source {
         "voxtype" => Engine::Voxtype,
         "wispr" => Engine::Wispr(Dictation::start()?),
-        _ => Engine::Whisper,
+        _ => return Err(format!("Pilot cannot listen with {source}")),
     };
     let begun = Instant::now();
     let mut detector = Detector::new(continuous);
@@ -88,12 +85,10 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
     let mut discarded = 0;
     let mut listening = false;
     let mut levelled = 0;
-    // whisper and VoxType: the pass under way, and whether it reads the whole request.
+    // VoxType: the reading under way, and whether it reads the whole request.
     let mut passes = 0;
     // It is only held to end it.
     let mut pass: Option<(Box<dyn std::any::Any>, bool)> = None;
-    let mut last_pass = Instant::now();
-    let mut partial = String::new();
     // The whole request, read during the pause.
     let mut whole: Option<String> = None;
     let mut likely = false;
@@ -129,7 +124,6 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                 }
                 sound.extend_from_slice(&chunk);
                 if detector.push(&chunk) == Heard::Started {
-                    last_pass = Instant::now();
                 }
                 if continuous && detector.started().is_none() && sound.len() > RATE * 2 {
                     // Keep enough preroll for the detector's earliest start.
@@ -146,12 +140,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                 let Some((_, all)) = pass.take() else { continue };
                 match result {
                     Ok(words) if all => whole = Some(words),
-                    Ok(words) => {
-                        if !words.is_empty() && words != partial {
-                            partial = words.clone();
-                            out.send(Event::Partial(words));
-                        }
-                    }
+                    Ok(_) => {}
                     // A look at the words so far may fail; the whole request may not.
                     Err(e) if all => return Err(e),
                     Err(_) => {}
@@ -173,7 +162,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
         if !listening {
             let ready = !sound.is_empty()
                 && match &mut engine {
-                    Engine::Whisper | Engine::Voxtype => true,
+                    Engine::Voxtype => true,
                     Engine::Wispr(_) => wispr::dictating() == Some(true),
                 };
             if ready {
@@ -268,33 +257,21 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                 out.send(Event::Resumed);
             }
         }
-        let mut read = |all: bool, pass: &mut Option<(Box<dyn std::any::Any>, bool)>, last_pass: &mut Instant| {
-            // Letting go of the last pass first frees the server for this one.
+        let mut read = |pass: &mut Option<(Box<dyn std::any::Any>, bool)>| {
+            // Letting go of the last reading first ends it.
             *pass = None;
             passes += 1;
-            let end = if all && started.is_some() {
+            let end = if started.is_some() {
                 (detector.last_speech() + RATE * 3 / 10).saturating_sub(discarded).min(sound.len())
             } else {
                 sound.len()
             };
             let part = &sound[from.min(end)..end];
-            let reading: Box<dyn std::any::Any> = match engine {
-                Engine::Voxtype => Box::new(Transcription::start(passes, part, to.clone())),
-                _ => Box::new(Pass::start(passes, part, to.clone())),
-            };
-            *pass = Some((reading, all));
-            *last_pass = Instant::now();
+            *pass = Some((Box::new(Transcription::start(passes, part, to.clone())), true));
         };
-        // VoxType reads during the pause also in a conversation, so that a noise
-        // with no words in it leaves Pilot listening.
-        if continuous && matches!(engine, Engine::Whisper) {
-            if over {
-                read(true, &mut pass, &mut last_pass);
-                drop(mic);
-                out.send(Event::Transcribing);
-                return finish_whisper(inbox, passes);
-            }
-        } else if let Some(words) = &whole {
+        // It reads during the pause, so that a noise with no words in it leaves
+        // Pilot listening.
+        if let Some(words) = &whole {
             if words.is_empty() && !by_hand {
                 if quiet < opts.silence_ms {
                     continue;
@@ -311,16 +288,14 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
             }
         } else if over || quiet >= READ_MS {
             if !pass.as_ref().is_some_and(|p| p.1) {
-                read(true, &mut pass, &mut last_pass);
+                read(&mut pass);
             }
             if over {
                 // Nothing more is listened to; only the words are awaited.
                 drop(mic);
                 out.send(Event::Transcribing);
-                return finish_whisper(inbox, passes);
+                return finish_reading(inbox, passes);
             }
-        } else if matches!(engine, Engine::Whisper) && pass.is_none() && last_pass.elapsed() >= PARTIAL {
-            read(false, &mut pass, &mut last_pass);
         }
     }
 }
@@ -357,7 +332,7 @@ fn said(words: String) -> Event {
     if words.is_empty() { Event::Nothing } else { Event::Final(words) }
 }
 
-fn finish_whisper(inbox: &Receiver<Msg>, pass: u64) -> Result<Option<Event>, String> {
+fn finish_reading(inbox: &Receiver<Msg>, pass: u64) -> Result<Option<Event>, String> {
     loop {
         match inbox.recv() {
             Ok(Msg::Cancel) | Err(_) => return Ok(None),
@@ -378,7 +353,7 @@ fn collect(mut engine: Engine, mic: Mic, inbox: &Receiver<Msg>, out: &Out, ended
     if !ended {
         match &mut engine {
             Engine::Wispr(d) => d.stop()?,
-            Engine::Whisper | Engine::Voxtype => {}
+            Engine::Voxtype => {}
         }
     }
     let stopped = Instant::now();
@@ -409,7 +384,7 @@ fn collect(mut engine: Engine, mic: Mic, inbox: &Receiver<Msg>, out: &Out, ended
                     return Err("Wispr Flow did not hand over the words".into());
                 }
             }
-            Engine::Whisper | Engine::Voxtype => return Ok(None),
+            Engine::Voxtype => return Ok(None),
         }
     }
 }

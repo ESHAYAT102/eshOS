@@ -1,6 +1,7 @@
 //! VoxType, eshOS's own dictation. Pilot records itself and has `voxtype
 //! transcribe` read the file: VoxType's own recording pauses whatever plays,
 //! also when all it then hears is a noise.
+use crate::speech::RATE;
 use crate::{Msg, Source, clean, has, runtime};
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -10,22 +11,31 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 
+/// Installed is enough: Pilot only has it read recordings, which needs no daemon.
 pub fn detect() -> Source {
     let installed = has("voxtype");
-    let running = installed && alive();
-    let detail = match (installed, running) {
-        (_, true) => "",
-        (true, false) => "VoxType is not running",
-        (false, false) => "Not installed",
-    };
-    Source { id: "voxtype".into(), name: "VoxType".into(), installed, running, detail: detail.into() }
+    let detail = if installed { "" } else { "Not installed" };
+    Source { id: "voxtype".into(), name: "VoxType".into(), installed, running: installed, detail: detail.into() }
 }
 
-/// The pid file outlives a crash, so the process itself is looked at.
-fn alive() -> bool {
-    let pid = std::fs::read_to_string(runtime("voxtype/pid")).unwrap_or_default();
-    let name = std::fs::read_to_string(format!("/proc/{}/comm", pid.trim())).unwrap_or_default();
-    !pid.trim().is_empty() && name.trim().starts_with("voxtype")
+/// The sound as a WAV file.
+pub fn wav(sound: &[i16]) -> Vec<u8> {
+    let len = sound.len() as u32 * 2;
+    let mut out = Vec::with_capacity(44 + len as usize);
+    out.extend(b"RIFF");
+    out.extend((36 + len).to_le_bytes());
+    out.extend(b"WAVEfmt ");
+    out.extend(16u32.to_le_bytes());
+    out.extend(1u16.to_le_bytes()); // PCM
+    out.extend(1u16.to_le_bytes()); // mono
+    out.extend((RATE as u32).to_le_bytes());
+    out.extend((RATE as u32 * 2).to_le_bytes());
+    out.extend(2u16.to_le_bytes());
+    out.extend(16u16.to_le_bytes());
+    out.extend(b"data");
+    out.extend(len.to_le_bytes());
+    out.extend(sound.iter().flat_map(|s| s.to_le_bytes()));
+    out
 }
 
 /// "idle", "recording" or "transcribing".
@@ -65,7 +75,7 @@ impl Transcription {
         let spawn = || -> std::io::Result<Child> {
             std::fs::create_dir_all(&dir)?;
             let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&file)?;
-            out.write_all(&crate::whisper::wav(sound))?;
+            out.write_all(&wav(sound))?;
             Command::new("voxtype").arg("transcribe").arg(&file).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
         };
         let mut child = spawn().ok();

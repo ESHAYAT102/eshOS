@@ -127,7 +127,7 @@ mod tests {
     #[test]
     fn reads_back_the_wav_it_writes() {
         let sound: Vec<i16> = (0..500).map(|i| i * 7 - 900).collect();
-        assert_eq!(wav(&crate::whisper::wav(&sound)).unwrap(), sound);
+        assert_eq!(wav(&crate::voxtype::wav(&sound)).unwrap(), sound);
         assert!(wav(b"RIFFxxxxWAVE").is_err());
         assert!(wav(b"").is_err());
     }

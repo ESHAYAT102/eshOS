@@ -99,10 +99,18 @@ fn run(args: &[String]) -> Result<String, String> {
         "delete-memory" if has("--confirmed") => call(json!({"op": "delete-memory"})).map(text),
         "delete-memory" => Err("This erases Pilot's thread, logs and saved sessions. Add --confirmed to do it.".into()),
         "status" => status(has("--json")),
-        "get" => pilot_config::get(&first()?),
+        // Nothing chosen: say which one is used.
+        "get" => match first()?.as_str() {
+            "dictation" => Ok(pilot_voice::pick(&pilot_config::load().dictation).map_or(String::new(), |s| s.id)),
+            key => pilot_config::get(key),
+        },
         "set" => {
             let key = first()?;
             let value = rest.get(1).ok_or("Set it to what?")?;
+            // The menu's row for "nothing is installed".
+            if key == "dictation" && value == "none" {
+                return Ok(String::new());
+            }
             set(&key, value)?;
             Ok(String::new())
         }
@@ -256,13 +264,16 @@ fn list(what: &str) -> Result<String, String> {
             rows(all, if config.effort.is_empty() { "auto" } else { &config.effort })
         }
         "dictation" => {
-            let chosen = pilot_voice::pick("auto").map(|s| s.name).unwrap_or_default();
-            let mut all = vec![(with_note("Automatic".into(), &chosen), "auto".to_string())];
-            all.extend(pilot_voice::detect().into_iter().filter(|s| s.installed).map(|s| {
-                let note = if s.running { "" } else { "not running" };
-                (with_note(s.name, note), s.id)
-            }));
-            rows(all, &config.dictation)
+            let all: Vec<_> = pilot_voice::detect()
+                .into_iter()
+                .filter(|s| s.installed)
+                .map(|s| (with_note(s.name, if s.running { "" } else { "not running" }), s.id))
+                .collect();
+            if all.is_empty() {
+                // A row that changes nothing, to say why there is no choice.
+                return Ok("Neither VoxType nor Wispr Flow is installed\tnone\t".into());
+            }
+            rows(all, &pilot_voice::pick(&config.dictation).map_or(String::new(), |s| s.id))
         }
         "mics" => {
             let mut all = vec![("Default microphone".to_string(), "default".to_string())];

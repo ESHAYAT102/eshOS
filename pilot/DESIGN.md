@@ -29,7 +29,7 @@ Rules for all of it:
 | `desktop` | Reads the desktop as text and works its elements: AT-SPI, Hyprland, screenshots. Types: `crates/desktop/src/lib.rs` |
 | `act` | The command grammar, the safety gate, virtual keyboard and pointer, opening apps |
 | `providers` | Warm, streaming processes of the signed-in agent CLIs |
-| `voice` | Dictation: VoxType, Wispr Flow, whisper.cpp; microphone level and end-of-speech |
+| `voice` | Dictation: VoxType (with its engine and model), Wispr Flow; microphone level and end-of-speech |
 | `connect` | Registers the MCP server with the agents; shortcuts |
 | `pilot` | The binary: daemon, socket, planner loop, instant commands, MCP, CLI, benchmarks |
 
@@ -129,8 +129,8 @@ best on latency and success over real tasks.
 
 ```rust
 pub struct Source { pub id: String, pub name: String, pub installed: bool, pub running: bool, pub detail: String }
-pub fn detect() -> Vec<Source>;                 // voxtype, wispr, whisper
-pub fn pick(wanted: &str) -> Option<Source>;    // "auto" or an id
+pub fn detect() -> Vec<Source>;                 // voxtype, wispr
+pub fn pick(wanted: &str) -> Option<Source>;    // "voxtype", "wispr", or whichever is installed
 pub fn mics() -> Vec<(String, String)>;         // name, description
 pub struct Options { pub source: String, pub mic: String, pub silence_ms: u64, pub auto_stop: bool }
 pub struct Capture;                             // Send
@@ -143,7 +143,6 @@ impl Capture {
 pub enum Event {
     Listening,                 // the microphone is live
     Level(f32),                // 0..1, about 20 a second
-    Partial(String),           // the words so far (whisper only)
     Likely(String),            // probably the whole request: start thinking, do not act yet
     Resumed,                   // they went on talking: drop the last Likely
     Transcribing,
@@ -152,6 +151,10 @@ pub enum Event {
     Error(String),
 }
 ```
+
+`dictation` is `voxtype` or `wispr`. VoxType reads with whatever engine and
+model it is set to. A setting from before, `auto` or `whisper`, is moved at
+start to whichever of the two is installed.
 
 ### Speaker echo
 

@@ -3,8 +3,7 @@
 //!
 //!   cargo test -p pilot-voice --test lab -- --ignored --test-threads=1 NAME
 //!
-//! whisper_*: the whisper.cpp server on 127.0.0.1:8178.
-//! voxtype_*: a VoxType daemon of its own, on a PipeWire of its own whose default
+//! voxtype_*: VoxType and a daemon of its own, on a PipeWire of its own whose default
 //!   source is the monitor of a null sink called labmic.
 //! wispr_*: a nested Hyprland, and PILOT_BUSCTL set to the fake-wispr example.
 use pilot_voice::{Capture, Event, Events, Options};
@@ -79,12 +78,6 @@ fn cancels(source: &str, mic: &str) {
 
 #[test]
 #[ignore]
-fn whisper_cancel_leaves_nothing() {
-    cancels("whisper", &format!("file:{}", clip("w", &[0])));
-}
-
-#[test]
-#[ignore]
 fn voxtype_cancel_leaves_nothing() {
     cancels("voxtype", "labmic.monitor");
     // Its transcription could still end now.
@@ -114,31 +107,29 @@ fn voxtype_starts_again_right_after_a_cancel() {
 
 #[test]
 #[ignore]
-fn whisper_goes_on_after_a_short_pause() {
+fn voxtype_goes_on_after_a_short_pause() {
     let mic = format!("file:{}", clip("two", &[500, 0]));
-    let (_capture, events) = Capture::start(options("whisper", &mic)).unwrap();
+    let (_capture, events) = Capture::start(options("voxtype", &mic)).unwrap();
     let seen = all(events);
     println!("{seen:?}");
-    let at = |f: fn(&Event) -> bool| seen.iter().position(f);
-    let (likely, resumed) = (at(|e| matches!(e, Event::Likely(_))).unwrap(), at(|e| *e == Event::Resumed).unwrap());
-    assert!(likely < resumed);
+    // One request, both sentences: the pause did not end it.
     let Some(Event::Final(text)) = seen.last() else { panic!("no words") };
     assert_eq!(text.to_lowercase().matches("close this window").count(), 2, "{text}");
 }
 
 #[test]
 #[ignore]
-fn whisper_hears_nothing_in_silence() {
+fn voxtype_hears_nothing_in_silence() {
     let begun = Instant::now();
-    let (_capture, events) = Capture::start(options("whisper", &format!("file:{}", clip("none", &[])))).unwrap();
+    let (_capture, events) = Capture::start(options("voxtype", &format!("file:{}", clip("none", &[])))).unwrap();
     assert_eq!(all(events), [Event::Listening, Event::Nothing]);
     assert!((7500..9000).contains(&begun.elapsed().as_millis()));
 }
 
 #[test]
 #[ignore]
-fn whisper_finishes_by_hand() {
-    let (capture, events) = Capture::start(options("whisper", &format!("file:{}", clip("hand", &[0])))).unwrap();
+fn voxtype_finishes_by_hand() {
+    let (capture, events) = Capture::start(options("voxtype", &format!("file:{}", clip("hand", &[0])))).unwrap();
     std::thread::sleep(Duration::from_millis(1650));
     capture.finish();
     let asked = Instant::now();

@@ -1,6 +1,6 @@
 //! Dictation for Pilot: see DESIGN.md. One microphone reader measures the level
-//! and finds the end of speech for every source; VoxType, Wispr Flow or a local
-//! whisper.cpp server turns the speech into words.
+//! and finds the end of speech for every source; VoxType or Wispr Flow turns the
+//! speech into words.
 mod echo;
 mod mic;
 mod near;
@@ -9,7 +9,6 @@ mod session;
 mod speech;
 mod text;
 mod voxtype;
-mod whisper;
 mod wispr;
 
 use std::path::PathBuf;
@@ -37,26 +36,19 @@ pub fn audio_playing() -> bool {
     !playback::quiet()
 }
 
-/// Everything Pilot can listen with, in the order "auto" prefers.
+/// Everything Pilot can listen with, VoxType first: it stays on this computer.
 pub fn detect() -> Vec<Source> {
-    std::thread::scope(|s| {
-        let all = [s.spawn(whisper::detect), s.spawn(voxtype::detect), s.spawn(wispr::detect)];
-        all.into_iter().filter_map(|t| t.join().ok()).collect()
-    })
+    vec![voxtype::detect(), wispr::detect()]
 }
 
-/// "auto" is the first that runs: whisper.cpp shows words live and stays on this
-/// computer, VoxType stays on it too, and Wispr Flow sends the voice to its
-/// servers. With none running it is the first installed, whose `detail` says why.
+/// The chosen one. With nothing chosen, VoxType where it is installed, else Wispr
+/// Flow; none when neither is here.
 pub fn pick(wanted: &str) -> Option<Source> {
-    let one = match wanted {
-        "auto" | "" => return choose(detect()),
-        "whisper" => whisper::detect(),
-        "voxtype" => voxtype::detect(),
-        "wispr" => wispr::detect(),
-        _ => return None,
-    };
-    Some(one)
+    match wanted {
+        "voxtype" => Some(voxtype::detect()),
+        "wispr" => Some(wispr::detect()),
+        _ => choose(detect()),
+    }
 }
 
 fn choose(all: Vec<Source>) -> Option<Source> {
@@ -65,7 +57,7 @@ fn choose(all: Vec<Source>) -> Option<Source> {
 
 #[derive(Debug, Clone)]
 pub struct Options {
-    /// "auto", "voxtype", "wispr" or "whisper".
+    /// "voxtype" or "wispr"; anything else takes whichever is here.
     pub source: String,
     /// A PipeWire source's name; empty is the default one. `file:/a.wav` plays a
     /// 16 kHz mono recording instead, for tests. Wispr Flow records with
@@ -81,8 +73,6 @@ pub enum Event {
     Listening,
     /// 0..1, about 20 a second.
     Level(f32),
-    /// The words so far (whisper only).
-    Partial(String),
     /// Probably the whole request: start thinking, do not act yet.
     Likely(String),
     /// They went on talking: drop the last `Likely`.
@@ -250,9 +240,9 @@ mod tests {
     #[test]
     fn auto_takes_what_runs_before_what_is_installed() {
         let id = |all| choose(all).map(|s| s.id);
-        assert_eq!(id(vec![source("whisper", true, false), source("voxtype", true, true)]).unwrap(), "voxtype");
-        assert_eq!(id(vec![source("whisper", false, false), source("voxtype", true, false)]).unwrap(), "voxtype");
-        assert_eq!(id(vec![source("whisper", false, false)]), None);
+        assert_eq!(id(vec![source("wispr", true, false), source("voxtype", true, true)]).unwrap(), "voxtype");
+        assert_eq!(id(vec![source("wispr", false, false), source("voxtype", true, false)]).unwrap(), "voxtype");
+        assert_eq!(id(vec![source("wispr", false, false)]), None);
     }
 
     #[test]
@@ -278,7 +268,7 @@ mod tests {
     fn continuous_rejects_finite_clips_and_output_monitors() {
         for follow_up in [false, true] {
             for mic in ["file:/recording.wav", "speaker.monitor"] {
-                let opts = Options { source: "auto".into(), mic: mic.into(), silence_ms: 900, auto_stop: true };
+                let opts = Options { source: "voxtype".into(), mic: mic.into(), silence_ms: 900, auto_stop: true };
                 assert!(matches!(Capture::start_continuous(opts, follow_up), Err(e) if e.contains("live microphone")));
             }
         }

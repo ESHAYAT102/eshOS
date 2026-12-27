@@ -35,7 +35,7 @@ pub struct Config {
     pub ignore_while_playing: bool,
     /// Take the speakers' own sound out of the microphone while listening.
     pub echo_cancel: bool,
-    /// "auto", "voxtype", "wispr" or "whisper".
+    /// "voxtype" or "wispr", or empty while nothing is chosen.
     pub dictation: String,
     /// The PipeWire source to listen to, or empty for the default one.
     pub mic: String,
@@ -64,7 +64,7 @@ impl Default for Config {
             continuous: true,
             ignore_while_playing: false,
             echo_cancel: true,
-            dictation: "auto".into(),
+            dictation: String::new(),
             mic: String::new(),
             auto_submit: true,
             silence_ms: 900,
@@ -112,7 +112,20 @@ pub fn load() -> Config {
             all = before;
         }
     }
-    serde_json::from_value(all).unwrap_or_default()
+    let mut config: Config = serde_json::from_value(all).unwrap_or_default();
+    // Older settings named "auto" or "whisper": neither is a choice now.
+    if !DICTATION.contains(&config.dictation.as_str()) {
+        config.dictation.clear();
+    }
+    config
+}
+
+/// What can turn speech into text.
+pub const DICTATION: [&str; 2] = ["voxtype", "wispr"];
+
+/// A setting as it lies in the file, when it is there at all.
+pub fn saved(key: &str) -> Option<String> {
+    raw().get(key)?.as_str().map(String::from)
 }
 
 /// Reads one setting as a person would write it: bare text, on/off for switches.
@@ -140,6 +153,7 @@ pub fn set(key: &str, value: &str) -> Result<(), String> {
         }),
         Value::Number(_) => Value::from(value.parse::<u64>().map_err(|_| format!("{key} is a number"))?),
         Value::Array(_) => value.split(',').map(str::trim).filter(|s| !s.is_empty()).map(Value::from).collect(),
+        _ if key == "dictation" && !DICTATION.contains(&value) => return Err("dictation is voxtype or wispr".into()),
         _ => Value::from(value),
     };
     let mut check = now.clone();
