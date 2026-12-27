@@ -399,9 +399,10 @@ fn collect(mut engine: Engine, mic: Mic, inbox: &Receiver<Msg>, out: &Out, ended
                 if ended && stopped.elapsed() > Duration::from_millis(2500) {
                     return Ok(Some(Event::Nothing));
                 }
-                // While it goes on listening, nothing said is missed for long:
-                // its words come within a second or two, or there are none.
-                if continuous && stopped.elapsed() > Duration::from_millis(4000) && wispr::dictating() == Some(false) {
+                // In a conversation no words means a noise was taken for speech: nothing
+                // to tell anyone. Real words come within a second or two.
+                let given_up = wispr::dictating() == Some(false) && stopped.elapsed() > Duration::from_millis(4000);
+                if continuous && (given_up || stopped.elapsed() > Duration::from_secs(10)) {
                     return Ok(Some(Event::Nothing));
                 }
                 if stopped.elapsed() > Duration::from_secs(10) {

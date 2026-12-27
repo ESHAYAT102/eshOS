@@ -31,7 +31,8 @@ people know, never ids such as app-name or the element numbers; say hidden, not 
 - Never wait for something that may take long, such as another agent's reply, a build or a download: start it, say so \
 with `done`, and stop.
 - If you need a choice or a detail only they know, `ask \"…\"`. If it cannot be done, `done` and say why.
-- Sending, buying and deleting are confirmed with them automatically: just write the command. If they decline, stop.
+- Pilot itself asks them about sending, buying and deleting, if they want to be asked: just write the command. If they \
+decline, stop.
 - Act on what they mean. \
 \"Open\", \"launch\", \"show\", \"go to\" or \"pull up\" X means X ends up in front of them: write `open X`, which switches to its \
 workspace or reveals it, and starts it only if it is not running. Already running is not done. `new X` only when they ask \

@@ -165,10 +165,9 @@ Item {
       width: parent.width
       height: current.implicitHeight
       clip: true
-      // Never a bare "Waiting": say what for.
-      readonly property string next: pill.pilot.step.startsWith("Waiting for the screen") ? "Waiting · " + pill.pilot.task
-        : pill.pilot.step !== "" ? pill.pilot.step
-        : (pill.pilot.phase === "acting" ? "Working" : "Thinking") + (pill.pilot.task !== "" ? " · " + pill.pilot.task : "")
+      // Never the request itself: others may see the screen.
+      readonly property string next: pill.pilot.step !== "" ? pill.pilot.step
+        : pill.pilot.phase === "acting" ? "Working" : "Thinking"
       property string now: ""
       property string before: ""
       property real progress: 1
@@ -202,7 +201,7 @@ Item {
     }
     Line {
       visible: pill.pilot.queued.length > 0
-      text: "Next: " + pill.pilot.queued.join(" · ")
+      text: pill.pilot.queued.length === 1 ? "1 more waiting" : pill.pilot.queued.length + " more waiting"
     }
   }
 

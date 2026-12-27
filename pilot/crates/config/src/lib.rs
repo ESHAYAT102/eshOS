@@ -14,6 +14,8 @@ pub enum Confirm {
     Risky,
     /// Only what can lose work or run a command still asks.
     Minimal,
+    /// Full bypass: nothing asks. What the gate refuses outright stays refused.
+    Never,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

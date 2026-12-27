@@ -388,11 +388,8 @@ Addon {
   // not there to take them: the island holds the keyboard for that moment (see
   // PilotSink).
   readonly property bool receiving: voiceState === "pasting" && !(phase === "input" && !compact)
-  // While working, the request without the note a correction carries.
-  readonly property string task: request.split("\n")[0]
   readonly property string hearing: voiceState === "failed" ? "Can’t listen: " + transcript
     : voiceState === "pasting" || voiceState === "transcribing" ? "Transcribing…"
-    : transcript !== "" ? "Heard: " + transcript.replace(/\s+/g, " ")
     : voiceState === "listening" ? "Listening… say “stop”" : "Starting the microphone…"
   readonly property bool pillCanStop: working || continuous
   ongoing: !open && link.connected && (compact || working || waiting || (finished && (continuous || showing)))

@@ -317,6 +317,14 @@ fn levels() {
     for quiet in ["scroll down 3", "hover 1", "press down", "wait 100", "look", "focus w1", "say \"a\""] {
         assert_eq!(at(quiet, Confirm::Always), "allow", "{quiet}");
     }
+    for line in ["click 1", "click 2", "close", "system shutdown", "press super+q"] {
+        assert_eq!(at(line, Confirm::Never), "allow", "{line}");
+    }
+    let terminal = screen(window("ghostty", "~"), vec![focused(Role::Terminal, "", "", true)]);
+    let at = |line: &str| short(&run(line, &terminal, Confirm::Never, &mut Allowed::default()));
+    assert_eq!(at("type \"ls\\n\""), "allow");
+    // Not a question: never typed, however the questions are set.
+    assert_eq!(at("type \"rm -rf /\\n\""), "deny");
 }
 
 #[test]

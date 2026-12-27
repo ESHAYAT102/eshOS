@@ -356,11 +356,6 @@ pub fn listen(engine: &Arc<Engine>) {
                 }
                 Event::Error(why) => {
                     engine.ears.retire(opening);
-                    // A noise taken for speech gives no words: say so, keep listening.
-                    if continuous && why.ends_with("did not hand over the words") && engine.ears.current(opening) {
-                        engine.board.update(|ui| ui.transcript = why.clone());
-                        return again(&engine, 350);
-                    }
                     return failed(&why);
                 }
             }

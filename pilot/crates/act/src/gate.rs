@@ -342,6 +342,8 @@ pub(crate) fn judge(eyes: &Eyes, cmd: &Command, screen: &Screen, level: Confirm,
     let verdict = case.command(cmd).unwrap_or(Verdict::Allow);
     let notes = case.notes;
     let verdict = match verdict {
+        // The person turned every question off. A `Deny` is not a question.
+        Verdict::Ask { .. } if level == Confirm::Never => Verdict::Allow,
         Verdict::Allow if level == Confirm::Always && asked_always(cmd) => {
             let what = clean(&describe(cmd, screen), 60);
             let text = match cmd {
