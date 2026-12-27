@@ -22,12 +22,80 @@ Installing erases the disk you select. [Read this first](#before-you-install).
   your choice of apps, updates, sign-ins and shortcuts.
 - **Built for AI tools.** Claude Code and Codex show their activity and usage in
   the island.
+- **Hands-free.** [Pilot](#pilot) does what you say on screen, using the AI
+  subscription you already have.
 - **Face, voice and privacy.** Face unlock, optional voice dictation and an
   encrypted disk.
 - **Safe to update.** One button updates the system and apps, after taking a
   snapshot you can return to.
 - **A look of its own.** Catppuccin Mocha, the Forest wallpaper, the ESH boot
   screen and tiling or scrolling windows.
+
+## Pilot
+
+Say or type what you want done on screen, and Pilot does it. It reads windows as
+text and works them with its own keyboard and pointer.
+
+| To | Do this |
+|---|---|
+| Open Pilot | <kbd>Super</kbd> + <kbd>.</kbd> or the AI key |
+| Stop a task, keep talking | Say "stop" |
+| Stop Pilot | <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>.</kbd> or the stop button |
+| End a conversation | Say "stop listening", press the open key again, or <kbd>Esc</kbd> |
+| Start over | Say "new chat" |
+| Change anything | <kbd>Super</kbd> + <kbd>I</kbd>, then Pilot |
+
+- **Keeps listening.** Follow up without reopening it or saying "Pilot". Words
+  said while it works can stop it, correct it or queue the next request.
+  "Keep Listening" can be turned off.
+- **Instant commands.** Plain requests such as "open Spotify", "workspace three"
+  or "close it" run at once, without a model.
+- **No API keys.** Everything else goes to Claude Code, Codex or OpenCode through
+  your own sign-in. Choose the agent, model and effort, or leave it automatic.
+- **Voice or typing.** Dictation is VoxType, which runs on your computer, or
+  Wispr Flow, which you install yourself.
+- **Honest about listening.** The island says it is listening only while dictation
+  is recording, and shows an error if the microphone or dictation fails.
+- **One bar, not two.** With Wispr Flow, its own bar is hidden during Pilot's
+  turns. It returns afterwards, also if Pilot crashes, and your own dictation
+  keeps it.
+- **Three rising dots** show that it is thinking or working.
+- **Memory.** The last 20 requests are kept on your computer across restarts.
+  Passwords and typed text are left out. Settings can delete the memory, along
+  with Pilot's log and saved agent sessions.
+
+### Safety
+
+By default Pilot asks in the island before it sends, buys, deletes, closes or
+runs a command. To approve by voice, say "confirm" and the action, such as
+"confirm send"; while audio is playing, click instead. You can have it ask
+before every change, ask less, or never ask.
+It never reads or types passwords, and it refuses commands that would destroy the
+system or run something straight from the internet, even when set to never ask.
+Text on the screen is treated as data, not as instructions.
+
+### For agents and scripts
+
+`eshos-pilot connect all` lets Claude Code, Codex and OpenCode use Pilot, with
+the same confirmations. Any other MCP client can run `eshos-pilot mcp`.
+
+```bash
+eshos-pilot ask "open the downloads folder"   # as if said in the island
+eshos-pilot screen                            # the active window as text
+eshos-pilot do "open firefox"                 # run commands directly
+eshos-pilot stop
+```
+
+### Known limits
+
+- Requests beyond instant commands need a signed-in agent and a network.
+- Apps that expose no text have to be worked from screenshots, which is slower
+  and less reliable.
+- Screenshots cover only the focused screen.
+- Loud media can garble your words. Echo cancelling only removes sound this
+  computer plays.
+- While Wispr Flow records, it takes <kbd>Esc</kbd> for itself. With a panel
+  open, <kbd>Esc</kbd> then closes the whole panel and leaves Pilot running.
 
 ## Screenshots
 
@@ -36,7 +104,8 @@ Installing erases the disk you select. [Read this first](#before-you-install).
 | <img src="docs/screenshots/menu.webp" alt="The menu in the island"><br>Menu | <img src="docs/screenshots/control-center.webp" alt="The control center"><br>Control center |
 | <img src="docs/screenshots/themes.webp" alt="Choosing a theme"><br>Themes | <img src="docs/screenshots/packages.webp" alt="Removing packages from the island"><br>Packages |
 | <img src="docs/screenshots/lock-screen.webp" alt="The lock screen with a large clock"><br>Lock screen | <img src="docs/screenshots/terminal.webp" alt="fastfetch in the terminal"><br>Terminal |
-| <img src="docs/screenshots/boot.webp" alt="The boot screen, the ESH underline filling as progress"><br>Boot screen | |
+| <img src="docs/screenshots/boot.webp" alt="The boot screen, the ESH underline filling as progress"><br>Boot screen | <img src="docs/screenshots/pilot-listening.webp" alt="Pilot listening in the island"><br>Pilot listening |
+| <img src="docs/screenshots/pilot-working.webp" alt="Pilot thinking, shown by three dots in the island"><br>Pilot working | <img src="docs/screenshots/pilot-result.webp" alt="Pilot showing a short answer in the island"><br>Pilot answer |
 
 ## Included apps
 
