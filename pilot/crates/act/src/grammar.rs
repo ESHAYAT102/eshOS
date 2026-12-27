@@ -16,6 +16,7 @@ open firefox | open https://example.org | open ~/Documents
 new firefox            another window of it, only when one is asked for
 bring firefox          move it to the workspace in front
 focus w2 | focus firefox | workspace 3 | workspace empty | move w2 3 | move w2 scratchpad | close | close w2
+move w2 screen         to the other screen; workspace numbers are per screen
 fullscreen on | fullscreen off | float on | float off | swap left | resize bigger | scratchpad show | scratchpad hide
 system lock | system screenshot | system settings | system launcher | system clipboard | system emoji | system nightlight on | system dnd off
 system sleep | system restart | system shutdown | system logout
@@ -362,8 +363,11 @@ fn workspace(word: &str) -> Result<String, String> {
     }
 }
 
-/// Where a window can be moved: a workspace, or the scratchpad.
+/// Where a window can be moved: a workspace, the other screen, or the scratchpad.
 fn destination(word: &str) -> Result<String, String> {
+    if matches!(word.to_lowercase().as_str(), "screen" | "monitor" | "display") {
+        return Ok("screen".into());
+    }
     if word.eq_ignore_ascii_case("scratchpad") { Ok("special:scratchpad".into()) } else { workspace(word) }
 }
 
@@ -563,7 +567,7 @@ pub fn parse_line(line: &str) -> Result<Option<Command>, String> {
             }
         }
         "move" => {
-            words.retain(|w| !matches!(*w, "to" | "workspace" | "window"));
+            words.retain(|w| !matches!(*w, "to" | "workspace" | "window" | "the" | "other"));
             let window = |w: &str| w.trim_matches(['[', ']', '"', '\'']).to_string();
             match words[..] {
                 [space] => Command::Move(None, destination(space)?),
@@ -734,6 +738,8 @@ mod tests {
         assert_eq!(ok("workspace next"), Command::Workspace("next".into()));
         assert_eq!(ok("workspace previous"), Command::Workspace("previous".into()));
         assert_eq!(ok("move w2 3"), Command::Move(Some("w2".into()), "3".into()));
+        assert_eq!(ok("move w2 to the other monitor"), Command::Move(Some("w2".into()), "screen".into()));
+        assert_eq!(ok("move screen"), Command::Move(None, "screen".into()));
         assert_eq!(ok("close"), Command::Close(None));
         assert_eq!(ok("close w2"), Command::Close(Some("w2".into())));
         assert_eq!(ok("wait 500"), Command::Wait(Duration::from_millis(500)));

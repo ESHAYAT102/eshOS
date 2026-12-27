@@ -212,6 +212,11 @@ fn one(line: impl Into<String>) -> Option<Vec<String>> {
     Some(vec![line.into()])
 }
 
+fn other_screen(place: &str) -> bool {
+    let Some(kind) = ["screen", "monitor", "display"].iter().find_map(|k| place.strip_suffix(k)) else { return false };
+    matches!(kind.trim(), "other" | "next" | "my other")
+}
+
 /// A workspace named after "workspace" or in "take me to 3".
 fn space(said: &str) -> Option<String> {
     let said = said.strip_prefix("number ").unwrap_or(said);
@@ -416,6 +421,8 @@ fn windows(text: &str, around: &dyn Around) -> Option<Vec<String>> {
             let place = place.strip_prefix("the ").unwrap_or(place);
             let dest = if matches!(place, "scratchpad" | "scratch pad") {
                 Some("scratchpad".to_string())
+            } else if other_screen(place) {
+                Some("screen".to_string())
             } else {
                 workspace_phrase(place).or_else(|| number(place).filter(|n| (1..=10).contains(n)).map(|n| n.to_string()))
             };

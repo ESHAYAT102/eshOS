@@ -296,3 +296,5 @@ Fill in this form with my details.	MODEL	browser
 Full screen the video, not the window.	MODEL	browser
 Show me the volume settings for just Spotify.	MODEL	other
 Which tab is playing audio?	MODEL	browser
+Move this to the other screen.	move screen	other
+Send it to the other monitor, please.	move screen	other

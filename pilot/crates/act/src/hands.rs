@@ -196,14 +196,14 @@ impl Act<'_> {
                     "previous" => "m-1",
                     n => n,
                 };
-                let (active, special) = self.shown_workspaces()?;
+                let (_, special) = self.shown_workspaces()?;
                 if !special.is_empty() {
                     self.dispatch(&format!("hl.dsp.workspace.toggle_special({})", lua(special.trim_start_matches("special:"))))?;
                 }
-                // Asking for the one in front must not jump back to the one before.
-                if active != to {
-                    self.dispatch(&format!("hl.dsp.focus({{ workspace = {} }})", lua(to)))?;
-                }
+                self.dispatch(&match which.parse::<u32>() {
+                    Ok(n) => numbered(n),
+                    Err(_) => format!("hl.dsp.focus({{ workspace = {} }})", lua(to)),
+                })?;
                 Ok(match which.parse::<u32>() {
                     Ok(n) => format!("On workspace {n}"),
                     Err(_) if which == "empty" => "On an empty workspace".into(),
@@ -216,14 +216,19 @@ impl Act<'_> {
                 let place = match to.parse::<u32>() {
                     Ok(n) => format!("workspace {n}"),
                     Err(_) if to == "special:scratchpad" => "the scratchpad".into(),
+                    Err(_) if to == "screen" => "the other screen".into(),
                     Err(_) => format!("the {to} workspace"),
                 };
-                let to = match to.as_str() {
-                    "next" => "+1",
-                    "previous" => "-1",
-                    n => n,
+                let dest = match to.as_str() {
+                    "screen" => format!("monitor = {}", lua(&self.other_screen(&w.address)?)),
+                    "next" => "workspace = \"+1\"".into(),
+                    "previous" => "workspace = \"-1\"".into(),
+                    n => match n.parse::<u32>() {
+                        Ok(n) => format!("workspace = tostring({})", workspace_id(n)),
+                        Err(_) => format!("workspace = {}", lua(n)),
+                    },
                 };
-                self.dispatch(&format!("hl.dsp.window.move({{ workspace = {}, follow = false, window = {} }})", lua(to), lua(&format!("address:{}", w.address))))?;
+                self.dispatch(&format!("hl.dsp.window.move({{ {dest}, follow = false, window = {} }})", lua(&format!("address:{}", w.address))))?;
                 Ok(format!("Moved {} to {place}", apps::app_name(&w.class)))
             }
             Command::Close(name) => self.close(name.as_deref()),
@@ -576,6 +581,19 @@ impl Act<'_> {
             nap(Duration::from_millis(10), self.cancel)?;
         }
         Err(format!("{app} did not close, it may be asking something"))
+    }
+
+    /// The screen after the one the window is on. Hyprland's own "+1" counts
+    /// from the screen in front, which need not be the window's.
+    fn other_screen(&self, address: &str) -> Result<String, String> {
+        let ask = |what: &str| -> Result<serde_json::Value, String> {
+            serde_json::from_str(&self.d.hypr(what)?).map_err(|e| e.to_string())
+        };
+        let (monitors, clients) = (ask("j/monitors")?, ask("j/clients")?);
+        let monitors = monitors.as_array().filter(|a| a.len() > 1).ok_or("there is only one screen")?;
+        let on = clients.as_array().into_iter().flatten().find(|c| c["address"] == address).ok_or("the window is gone")?;
+        let at = monitors.iter().position(|m| m["id"] == on["monitor"]).unwrap_or(0);
+        Ok(monitors[(at + 1) % monitors.len()]["name"].as_str().unwrap_or("").to_string())
     }
 
     // ---- the pointer
@@ -1098,6 +1116,22 @@ impl Act<'_> {
         }
         Ok(if on { "Muted" } else { "Sound is on" }.into())
     }
+}
+
+/// Each screen has workspaces 1-10 of its own on eshOS (see
+/// monitor-workspaces.lua): the Hyprland id of number `n` on the screen in
+/// front. Lua, as it is run by Hyprland; without that module it is `n` itself.
+fn workspace_id(n: u32) -> String {
+    format!("o and o.workspaces and o.workspaces.workspace_id(hl.get_active_monitor(), {n}) or {n}")
+}
+
+/// Goes to that workspace, unless it is in front already: asking again must not
+/// jump back to the one before.
+fn numbered(n: u32) -> String {
+    format!(
+        "function() local w, id = hl.get_active_workspace(), {} if w and w.id == id then return end if o and o.workspaces then o.workspaces.focus({n})() else hl.dispatch(hl.dsp.focus({{ workspace = tostring(id) }})) end end",
+        workspace_id(n)
+    )
 }
 
 /// A monitor's place in logical pixels.
