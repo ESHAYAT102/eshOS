@@ -1,0 +1,18 @@
+[package]
+name = "eshos-pilot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Pilot: eshOS's computer-use layer"
+
+[dependencies]
+libc = "0.2"
+pilot-act.workspace = true
+pilot-config.workspace = true
+pilot-connect.workspace = true
+pilot-desktop.workspace = true
+pilot-providers.workspace = true
+pilot-voice.workspace = true
+serde.workspace = true
+serde_json.workspace = true

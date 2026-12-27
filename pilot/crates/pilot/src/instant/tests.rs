@@ -1,0 +1,150 @@
+//! phrases.tsv was written apart from the parser: what a person says, the lines
+//! wanted (or MODEL), and whether a browser is in front.
+use super::*;
+use pilot_act::App;
+
+struct Desk {
+    apps: Vec<App>,
+    browser: bool,
+}
+
+fn apps() -> Vec<App> {
+    [
+        ("firefox", "Firefox"), ("zen", "Zen Browser"), ("spotify", "Spotify"), ("ai.opencode.desktop", "OpenCode"),
+        ("org.gnome.Nautilus", "Files"), ("com.mitchellh.ghostty", "Ghostty"), ("code", "Visual Studio Code"), ("discord", "Discord"),
+        ("obsidian", "Obsidian"), ("org.gnome.Calculator", "Calculator"), ("mpv", "mpv Media Player"), ("org.gnome.TextEditor", "Text Editor"),
+    ]
+    .iter()
+    .map(|(id, name)| {
+        let program = id.rsplit('.').next().unwrap().to_lowercase();
+        App { id: id.to_string(), name: name.to_string(), exec: program, ..App::default() }
+    })
+    .collect()
+}
+
+impl Around for Desk {
+    fn app(&self, name: &str) -> Option<String> {
+        match name {
+            "terminal" => return Some("terminal".into()),
+            "browser" => return Some("zen".into()),
+            _ => {}
+        }
+        pilot_act::heard_in(&self.apps, name).map(|a| a.name)
+    }
+    fn window(&self, name: &str) -> bool {
+        self.app(name).is_some()
+    }
+    fn element(&self, _: &str) -> Option<u32> {
+        None
+    }
+    fn browser(&self) -> bool {
+        self.browser
+    }
+}
+
+/// One spelling for each app, so "open Zen Browser" and "open zen" agree.
+fn same(line: &str) -> String {
+    line.to_lowercase()
+        .replace("zen browser", "zen")
+        .replace("visual studio code", "code")
+        .replace("ghostty", "terminal")
+        .replace(" toggle", " toggle")
+}
+
+#[test]
+fn phrases() {
+    score("tuned on", include_str!("phrases.tsv"));
+    score("second", include_str!("phrases2.tsv"));
+    score("third, unseen", include_str!("phrases3.tsv"));
+}
+
+fn score(set: &str, cases: &str) {
+    println!("=== {set}");
+    let (mut total, mut wanted, mut handled, mut right) = (0, 0, 0, 0);
+    let (mut wrong, mut missed) = (Vec::new(), Vec::new());
+    let mut slowest = std::time::Duration::ZERO;
+    let mut spent = std::time::Duration::ZERO;
+    for line in cases.lines() {
+        let mut fields = line.split('\t');
+        let (Some(said), Some(expected), context) = (fields.next(), fields.next(), fields.next()) else { continue };
+        let desk = Desk { apps: apps(), browser: context == Some("browser") };
+        let begun = std::time::Instant::now();
+        let got = lines(said, &desk).map(|l| l.join(" ; "));
+        let took = begun.elapsed();
+        spent += took;
+        slowest = slowest.max(took);
+        total += 1;
+        let basic = expected != "MODEL";
+        wanted += basic as u32;
+        match got {
+            Some(got) => {
+                handled += 1;
+                if same(&got) == same(expected) {
+                    right += 1;
+                } else {
+                    wrong.push(format!("{said:?} wanted {expected:?} got {got:?}"));
+                }
+            }
+            None if basic => missed.push(format!("{said:?} wanted {expected:?}")),
+            None => {}
+        }
+    }
+    println!("cases {total}, basic {wanted}, done without a model {handled} (right {right}, wrong {}), basic passed on {}", wrong.len(), missed.len());
+    println!("share of basic handled {:.1}%, errors among handled {:.1}%", 100.0 * f64::from(right) / f64::from(wanted.max(1)), 100.0 * wrong.len() as f64 / f64::from(handled.max(1)));
+    println!("parse time: average {:?}, slowest {:?}", spent / total.max(1), slowest);
+    println!("--- wrong\n{}\n--- passed to the model\n{}", wrong.join("\n"), missed.join("\n"));
+}
+
+struct Small(bool);
+impl Around for Small {
+    fn app(&self, name: &str) -> Option<String> {
+        ["spotify", "firefox", "opencode", "terminal"].contains(&name).then(|| name.into())
+    }
+    fn window(&self, name: &str) -> bool {
+        matches!(name, "spotify" | "opencode")
+    }
+    fn element(&self, name: &str) -> Option<u32> {
+        (name == "search").then_some(6)
+    }
+    fn browser(&self) -> bool {
+        self.0
+    }
+    fn last(&self) -> Vec<String> {
+        vec!["scroll down 5".into()]
+    }
+}
+
+#[test]
+fn understood() {
+    for (said, want) in [
+        ("Can you open up workspace three?", "workspace 3"),
+        ("Take me to 3.", "workspace 3"),
+        ("Pull up Spotify please", "open spotify"),
+        ("open Firefox on workspace 2 and go there", "workspace 2 ; bring firefox"),
+        ("Um, open OpenCode.", "open opencode"),
+        ("bring Spotify here", "bring spotify"),
+        ("Open a new Firefox window", "new firefox"),
+        ("close it", "close"),
+        ("Unmute.", "unmute"),
+        ("pause", "media pause"),
+        ("Exit full screen.", "fullscreen off"),
+        ("move this to workspace 4 and go there", "move 4 ; workspace 4"),
+        ("type Hello, and welcome", "type \"Hello, and welcome\""),
+        ("click search", "click 6"),
+        ("a bit more", "scroll down 2"),
+        ("lock the screen", "system lock"),
+    ] {
+        assert_eq!(lines(said, &Small(false)).map(|l| l.join(" ; ")).as_deref(), Some(want), "{said}");
+    }
+}
+
+#[test]
+fn left_to_the_model() {
+    for said in [
+        "", "next tab", "open the first result", "open readme.md", "don't close it", "what is the volume", "click delete",
+        "type hello into the search box", "scroll down until you see the footer", "open spotify and play something calm",
+        "search for tax 2026", "send it", "workspace 44", "close the deal email", "open the second email",
+    ] {
+        assert_eq!(lines(said, &Small(false)), None, "{said}");
+    }
+}

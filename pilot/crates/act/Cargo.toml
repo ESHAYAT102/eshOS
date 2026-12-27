@@ -1,0 +1,16 @@
+[package]
+name = "pilot-act"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pilot-config.workspace = true
+pilot-desktop.workspace = true
+# The Rust backend of wayland-client: libwayland is not linked.
+rustix = { version = "1", features = ["event", "fs", "pipe", "time"] }
+serde_json.workspace = true
+wayland-client = "0.31"
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }

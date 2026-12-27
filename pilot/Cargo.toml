@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+pilot-act = { path = "crates/act" }
+pilot-config = { path = "crates/config" }
+pilot-connect = { path = "crates/connect" }
+pilot-desktop = { path = "crates/desktop" }
+pilot-providers = { path = "crates/providers" }
+pilot-voice = { path = "crates/voice" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -32,12 +32,13 @@ Item {
   // caelestia: each screen's island shape, for lockGeometry().
   property var caelestiaIslands: ({})
 
-  // The resting island's pills, highest first: a screen recording, an
-  // addon's ongoing activity (see addonPill), a download or system update,
-  // then the media playing. None shows while the companion needs setting up.
+  // Pilot's stop button takes precedence. The other resting pills are a
+  // screen recording, an ongoing addon, downloads or updates, then media.
   readonly property bool resting: view === "rest" && !setup.needsSetup
-  readonly property bool recordingPill: resting && settings.screenRecordingActivity && recorder.active
-  readonly property bool restingFree: resting && !recordingPill && !addons.ongoing
+  readonly property var pilot: addons.root("pilot")
+  readonly property bool pilotStopPill: !!pilot && pilot.ongoing && pilot.pillCanStop
+  readonly property bool recordingPill: resting && !pilotStopPill && settings.screenRecordingActivity && recorder.active
+  readonly property bool restingFree: resting && !pilotStopPill && !recordingPill && !addons.ongoing
   readonly property bool downloadDone: restingFree
     && (downloads.finishedName !== "" || packages.finishedTitle !== "")
   readonly property bool downloadActive: restingFree && (downloads.active || packages.active) && !downloadDone
@@ -161,8 +162,10 @@ Item {
   readonly property bool workspacesPill: view === "feedback" && feedbackKind === "workspaces"
   // The addon whose pill is on the island, if any (see addons/Addon.qml):
   // the one shown for a moment, or at rest an ongoing one's.
-  readonly property var addonPill: view === "feedback" ? addons.pillFor(feedbackKind)
+  readonly property var addonPill: view === "rest" && pilotStopPill ? pilot
+    : view === "feedback" ? addons.pillFor(feedbackKind)
     : resting && !recordingPill ? addons.ongoing : null
+  onPilotStopPillChanged: if (pilotStopPill && view === "feedback") dismissFeedback()
 
   // ---------- Workspace switches ----------
 
@@ -293,7 +296,7 @@ Item {
   PwObjectTracker { objects: [Pipewire.defaultAudioSink] }
 
   function showFeedback(message, duration, kind) {
-    if (surfaceOpen) return
+    if (surfaceOpen || pilotStopPill || view === "polkit") return
     if (feedbackKind === "notification" && kind !== "notification" && feedbackTimer.running) return
     feedback = String(message || "")
     feedbackKind = String(kind || "system")
@@ -604,7 +607,8 @@ Item {
         anchors { top: true; bottom: true; left: true; right: true }
         WlrLayershell.namespace: "eshos-island"
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: island.activeSurface && island.activeSurface.wantsKeyboard
+        WlrLayershell.keyboardFocus: (island.activeSurface && island.activeSurface.wantsKeyboard)
+            || (root.pilot && root.pilot.receiving)
           ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
         readonly property var monitor: Hyprland.monitorFor(screen)
@@ -647,6 +651,7 @@ Item {
 
         readonly property bool isEffectivelyHidden: (root.barHidden || autoHideCondition)
           && (root.view === "rest" || hasScreensaver)
+          && !root.pilotStopPill
           && !(root.addons.ongoing && root.addons.ongoing.revealIsland === true)
 
         // Hover at the top edge can bring a hidden island back.

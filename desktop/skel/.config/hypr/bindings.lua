@@ -43,8 +43,6 @@ bind("SUPER + L", "Lock screen", "eshos-system-lock")
 bind("SUPER + SHIFT + L", "Screensaver", "eshos-launch-screensaver")
 bind("SUPER + RETURN", "Terminal", [[uwsm app -- $TERMINAL --working-directory="$(eshos-cmd-terminal-cwd)"]])
 
-bind("code:248", "AI", "eshos-app-or-choose claude uwsm app -- $TERMINAL -e claude --dangerously-skip-permissions")
-
 bind("SUPER + E", "Yazi", "uwsm app -- $TERMINAL -e yazi")
 bind("SUPER + SHIFT + E", "File manager", "uwsm app -- nautilus --new-window")
 bind("SUPER + W", "Browser", "zen-browser")
@@ -88,9 +86,7 @@ bind(
 )
 
 -- The island's views.
-for _, keys in ipairs({ "SUPER + comma", "SUPER + period" }) do
-  bind(keys, "Clear notifications", "eshos-shell guilhermerisu.island clearNotifications")
-end
+bind("SUPER + comma", "Clear notifications", "eshos-shell guilhermerisu.island clearNotifications")
 bind("SUPER + CTRL + comma", "Toggle focus", "eshos-shell guilhermerisu.island toggleFocus")
 bind("SUPER + CTRL + R", "Set reminder", "eshos-shell guilhermerisu.island show reminder")
 bind("SUPER + CTRL + A", "Audio", "eshos-shell guilhermerisu.island show audio")

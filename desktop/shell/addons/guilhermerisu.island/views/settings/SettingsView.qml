@@ -11,6 +11,7 @@ Item {
   required property var deviceControls
 
   readonly property var osPages: ({
+    "Pilot": { icon: "󰇀", color: "#0a84ff", about: "Choose how Pilot listens, acts and asks for confirmation.", routes: [{ id: "setup.pilot", children: true }] },
     "Appearance": { icon: "󰏘", about: "Themes, wallpaper, fonts and window appearance.", routes: [{ id: "appearance", children: true }, { id: "trigger.toggle.nightlight-on" }, { id: "trigger.toggle.nightlight-off" }] },
     "Keyboard & Input": { icon: "󰌌", about: "Keyboard configuration, compose sequences and input devices.", routes: [{ id: "setup.keyboard", children: true }, { id: "setup.config.xcompose" }, { id: "trigger.hardware.touchpad-on" }, { id: "trigger.hardware.touchpad-off" }, { id: "trigger.hardware.touchpad-haptics" }, { id: "trigger.hardware.touchscreen-on" }, { id: "trigger.hardware.touchscreen-off" }] },
     "Default Apps": { icon: "󰀻", about: "Choose your browser, terminal and editor.", routes: [{ id: "setup.default", children: true }] },
@@ -31,7 +32,7 @@ Item {
   // The core panes, with the enabled addons' own (see addons/Addon.qml)
   // after Addons.
   readonly property var addonPages: host.addons.settingsPages
-  readonly property var pages: ["General", "Appearance", "Network", "Bluetooth", "Sound", "Power & Battery", "Keyboard & Input", "Default Apps", "Language & Region", "Security", "System", "Notifications", "Live Activities", "Addons"]
+  readonly property var pages: ["General", "Appearance", "Network", "Bluetooth", "Sound", "Power & Battery", "Keyboard & Input", "Pilot", "Default Apps", "Language & Region", "Security", "System", "Notifications", "Live Activities", "Addons"]
     .concat(addonPages.map(function(page) { return page.title }), ["Keybinds"])
   onPagesChanged: if (pages.indexOf(currentPage) === -1) currentPage = "General"
   readonly property var pageInfo: {

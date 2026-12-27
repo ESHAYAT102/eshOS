@@ -36,6 +36,9 @@ ListPicker {
     activeMenu = MenuModel.item(items_, route) ? route : "root"
     navStack = []
     evaluateGuards()
+    // Opened straight at a list submenu: fill it, as walking into it would.
+    var opened = MenuModel.item(items_, activeMenu)
+    if (opened && opened.provider) loadProvider(activeMenu)
   }
 
   readonly property string eshosPath: Quickshell.env("ESHOS_PATH") || "/usr/share/eshos"
@@ -163,7 +166,44 @@ ListPicker {
   // ---------- Providers (submenus filled at runtime) ----------
 
   function shellQuote(value) { return "'" + String(value).replace(/'/g, "'\\''") + "'" }
-  readonly property var providers: ({
+  // Setup > Pilot. `eshos-pilot list X` rows go back to `eshos-pilot set`.
+  function pilotList(list, key) {
+    return {
+      script: "eshos-pilot list " + list + " 2>/dev/null",
+      icon: "",
+      volatile: true,
+      actionFor: function(value) { return "eshos-pilot set " + key + " " + menu.shellQuote(value) + " || eshos-notification-send 'Could not change the Pilot setting'" }
+    }
+  }
+  readonly property var pilotProviders: ({
+    "pilot-providers": pilotList("providers", "provider"),
+    "pilot-models": pilotList("models", "model"),
+    "pilot-efforts": pilotList("efforts", "effort"),
+    "pilot-dictation": pilotList("dictation", "dictation"),
+    "pilot-mics": pilotList("mics", "mic"),
+    // The third column is the agent's id when it is connected.
+    "pilot-agents": {
+      script: "eshos-pilot list agents 2>/dev/null",
+      icon: "",
+      volatile: true,
+      actionFor: function(value, current) {
+        var verb = value === current ? "disconnect" : "connect"
+        return "if e=$(eshos-pilot " + verb + " " + menu.shellQuote(value) + " 2>&1); then eshos-notification-send 'Agent " + verb + "ed' 'Start a new session of it to see the change'; else eshos-notification-send 'Could not " + verb + " the agent' \"$e\"; fi"
+      }
+    },
+    // One row to remove each shortcut, then the stop shortcut.
+    "pilot-shortcuts": {
+      script: "eshos-pilot keys 2>/dev/null | sed 's/^/Remove /'; s=$(eshos-pilot get stop_shortcut 2>/dev/null) && printf 'Change Stop Shortcut (now %s)\\tstop\\n' \"$(sed 's/SUPER/Super/; s/SHIFT/Shift/; s/CTRL/Ctrl/; s/ALT/Alt/; s/period$/./; s/comma$/,/; s/code:248/AI key/' <<<\"$s\")\"",
+      icon: "󰆴",
+      iconFor: function(value) { return value === "stop" ? "󰓛" : "󰆴" },
+      volatile: true,
+      actionFor: function(value) {
+        if (value === "stop") return "eshos-pilot keys stop || eshos-notification-send 'Could not record a shortcut' 'Restart Pilot and try again'"
+        return "eshos-pilot keys remove " + menu.shellQuote(value) + " && hyprctl reload || eshos-notification-send 'Could not remove the shortcut'"
+      }
+    }
+  })
+  readonly property var providers: (Object.assign({
     "fonts": {
       script: "current=$(eshos-font-current 2>/dev/null); eshos-font-list 2>/dev/null | while read -r f; do [[ -z $f ]] && continue; printf '%s\\t%s\\t%s\\n' \"$f\" \"$f\" \"$current\"; done",
       icon: "",
@@ -189,7 +229,7 @@ ListPicker {
       icon: "\uf1ab",
       actionFor: function(value) { return "eshos-language " + menu.shellQuote(value) }
     }
-  })
+  }, pilotProviders))
   Process {
     id: providerProc
     property string menuId: ""
@@ -198,11 +238,19 @@ ListPicker {
       waitForEnd: true
       onStreamFinished: menu.mergeProviderRows(text, providerProc.menuId, providerProc.providerKey)
     }
+    // A submenu opened while a slow list was running is filled after it.
+    onExited: {
+      var next = menu.waitingProvider
+      menu.waitingProvider = ""
+      if (next) Qt.callLater(function() { menu.loadProvider(next) })
+    }
   }
+  property string waitingProvider: ""
   function loadProvider(id) {
     var entry = MenuModel.item(items_, id)
     var spec = entry && entry.provider ? providers[entry.provider] : null
-    if (!spec || providerProc.running) return
+    if (!spec) return
+    if (providerProc.running) { waitingProvider = id; return }
     providerProc.menuId = id
     providerProc.providerKey = entry.provider
     providerProc.command = ["bash", "-lc", spec.script]
@@ -221,8 +269,8 @@ ListPicker {
       var rowId = menuId + "." + MenuModel.slugify(value)
       while (taken[rowId]) rowId += "-"
       taken[rowId] = true
-      rows.push({ id: rowId, parent: menuId, kind: "action", icon: value === current ? "✓" : spec.icon,
-        label: label, title: "", target: "", description: "", action: spec.actionFor(value),
+      rows.push({ id: rowId, parent: menuId, kind: "action", icon: value === current ? "✓" : (spec.iconFor ? spec.iconFor(value) : spec.icon),
+        label: label, title: "", target: "", description: "", action: spec.actionFor(value, current),
         provider: "", aliases: [], when: "", checked: "", order: 0 })
     })
     var merged = MenuModel.swapProviderRows(items_, itemOrder, menuId, rows)

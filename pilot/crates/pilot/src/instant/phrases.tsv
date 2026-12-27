@@ -1,0 +1,298 @@
+Open Firefox.	open firefox	other
+Can you open up Spotify, please?	open spotify	other
+Uh, launch the terminal.	open terminal	other
+Show me Discord.	open discord	other
+Go to Obsidian.	open obsidian	other
+Pull up VS Code.	open code	other
+Hey, could you open my files?	open files	other
+I need the file manager.	open files	other
+Open Zen.	open zen	other
+Fire up Zen browser, please.	open zen	other
+Switch over to Discord.	open discord	other
+Let's go to Spotify.	open spotify	other
+Bring up OpenCode.	open opencode	other
+Open open code.	open opencode	other
+Launch Visual Studio Code.	open code	other
+Open Fire Fox.	open firefox	other
+Spot a fly, open it up.	MODEL	other
+Open this cord.	open discord	other
+Um, can you start Obsidian for me?	open obsidian	other
+Focus the terminal.	open terminal	other
+Take me to my notes app, Obsidian.	open obsidian	other
+Terminal, please.	open terminal	other
+I want to use Firefox now.	open firefox	other
+Would you mind opening Spotify?	open spotify	other
+Open a new terminal.	new terminal	other
+Give me another terminal window.	new terminal	other
+Open a new Firefox window, please.	new firefox	other
+I'd like a second Files window.	new files	other
+Start a new instance of VS Code.	new code	other
+New terminal.	new terminal	other
+Spawn another Zen window.	new zen	other
+Bring Discord here.	bring discord	other
+Can you move Spotify over to this workspace?	bring spotify	other
+Bring the terminal to me.	bring terminal	other
+Fetch Obsidian onto this workspace.	bring obsidian	other
+Get Firefox over here.	bring firefox	other
+Pull the files window into this workspace.	bring files	other
+Workspace one.	workspace 1	other
+Can you open up workspace three?	workspace 3	other
+Take me to 3.	workspace 3	other
+Go to workspace number two, please.	workspace 2	other
+Switch to workspace 4.	workspace 4	other
+Jump to the fifth workspace.	workspace 5	other
+Um, show me workspace six.	workspace 6	other
+Workspace to.	workspace 2	other
+Go to work space for.	workspace 4	other
+Move over to desktop seven.	workspace 7	other
+I wanna be on workspace eight.	workspace 8	other
+Flip to nine.	workspace 9	other
+Switch to workspace ten, thanks.	workspace 10	other
+Next workspace.	workspace next	other
+Go one workspace to the right.	workspace next	other
+Previous workspace, please.	workspace previous	other
+Go back a workspace.	workspace previous	other
+Give me an empty workspace.	workspace empty	other
+Take me to a fresh, blank workspace.	workspace empty	other
+Switch to the next desktop.	workspace next	other
+Move this to workspace two.	move 2	other
+Send this window to 5.	move 5	other
+Can you throw this over on workspace three?	move 3	other
+Put this one on workspace number four.	move 4	other
+Move the current window to workspace 1.	move 1	other
+Move Spotify to workspace nine.	move spotify 9	other
+Send Discord over to three, please.	move discord 3	other
+Put Firefox on workspace 2.	move firefox 2	other
+Shove the terminal to workspace six.	move terminal 6	other
+Move Obsidian to workspace 8, but stay here.	move obsidian 8	other
+Stash this in the scratchpad.	move scratchpad	other
+Move this window to the scratch pad.	move scratchpad	other
+Send it to the scratchpad, please.	move scratchpad	other
+Show the scratchpad.	scratchpad show	other
+Open up my scratch pad.	scratchpad show	other
+Bring up the scratchpad, please.	scratchpad show	other
+Hide the scratchpad.	scratchpad hide	other
+Put the scratchpad away.	scratchpad hide	other
+Close this.	close	other
+Close this window, please.	close	other
+Can you close the window?	close	other
+Uh, kill this window.	close	other
+Shut this one.	close	other
+Close Spotify.	close spotify	other
+Quit Discord, please.	close discord	other
+Exit the terminal.	close terminal	other
+Get rid of Obsidian.	close obsidian	other
+Could you close down Firefox for me?	close firefox	other
+Fullscreen.	fullscreen toggle	other
+Toggle full screen.	fullscreen toggle	other
+Make this full screen, please.	fullscreen on	other
+Go fullscreen.	fullscreen on	other
+Maximize this window.	fullscreen on	other
+Exit full screen.	fullscreen off	other
+Get out of fullscreen mode.	fullscreen off	other
+Make this window float.	float on	other
+Float it.	float on	other
+Pop this out as a floating window.	float on	other
+Stop floating this window.	float off	other
+Tile this window again.	float off	other
+Swap this window to the left.	swap left	other
+Move this window right.	swap right	other
+Swap it upward.	swap up	other
+Push this window down.	swap down	other
+Swap left, please.	swap left	other
+Make this window bigger.	resize bigger	other
+Can you enlarge this a little?	resize bigger	other
+Shrink this window.	resize smaller	other
+Make it smaller, please.	resize smaller	other
+Set the volume to fifty percent.	volume 50	other
+Volume thirty.	volume 30	other
+Um, put the volume at 75, please.	volume 75	other
+Volume to one hundred.	volume 100	other
+Turn the sound down to twenty.	volume 20	other
+Turn it up.	volume up	other
+Volume up, please.	volume up	other
+It's a bit too loud.	volume down	other
+Lower the volume.	volume down	other
+Can you make it louder?	volume up	other
+Quieter, please.	volume down	other
+Mute.	mute	other
+Mute the sound, please.	mute	other
+Unmute.	unmute	other
+Turn the sound back on.	unmute	other
+Set brightness to forty percent.	brightness 40	other
+Brightness one hundred, please.	brightness 100	other
+Dim the screen to ten.	brightness 10	other
+Make the screen brighter.	brightness up	other
+Turn up the brightness.	brightness up	other
+The screen's too bright.	brightness down	other
+Dim the display a bit.	brightness down	other
+Pause.	media pause	other
+Pause the music, please.	media pause	other
+Stop the song.	media pause	other
+Play.	media play	other
+Resume the music.	media play	other
+Next song.	media next	other
+Skip this track.	media next	other
+Can you skip?	media next	other
+Previous track, please.	media previous	other
+Go back to the last song.	media previous	other
+Scroll down.	scroll down 5	browser
+Scroll up, please.	scroll up 5	browser
+Scroll down a bit.	scroll down 2	browser
+Scroll up a little bit.	scroll up 2	browser
+Scroll down a lot.	scroll down 12	browser
+Scroll down a page.	scroll down 12	browser
+Page up, scroll up a page.	scroll up 12	browser
+Um, scroll further down.	scroll down 5	browser
+Press enter.	press enter	other
+Hit escape.	press escape	other
+Press control shift T.	press ctrl+shift+t	other
+Press tab.	press tab	other
+Open a new tab.	press ctrl+t	browser
+New tab, please.	press ctrl+t	browser
+Close this tab.	press ctrl+w	browser
+Close the tab.	press ctrl+w	browser
+Next tab.	press ctrl+tab	browser
+Switch to the previous tab.	press ctrl+shift+tab	browser
+Go back.	press alt+left	browser
+Go back a page, please.	press alt+left	browser
+Reload the page.	press ctrl+r	browser
+Refresh this.	press ctrl+r	browser
+Copy that.	press ctrl+c	other
+Copy this, please.	press ctrl+c	other
+Paste it.	press ctrl+v	other
+Undo.	press ctrl+z	other
+Undo that, please.	press ctrl+z	other
+Save the file.	press ctrl+s	other
+Save this.	press ctrl+s	other
+Select all.	press ctrl+a	other
+Select everything, please.	press ctrl+a	other
+Type hello world.	type "hello world"	other
+Type "see you tomorrow".	type "see you tomorrow"	other
+Can you type good morning everyone?	type "good morning everyone"	other
+Write out thanks for the update.	type "thanks for the update"	other
+Type git status and press enter.	type "git status" ; press enter	other
+Open YouTube.	open https://youtube.com	other
+Go to youtube dot com.	open https://youtube.com	other
+Take me to GitHub, please.	open https://github.com	other
+Can you open Gmail?	open https://gmail.com	other
+Pull up wikipedia dot org.	open https://wikipedia.org	other
+Visit reddit.com.	open https://reddit.com	other
+Open news dot ycombinator dot com.	open https://news.ycombinator.com	other
+Take a screenshot.	system screenshot	other
+Screenshot, please.	system screenshot	other
+Capture my screen.	system screenshot	other
+Lock the screen.	system lock	other
+Lock my computer, please.	system lock	other
+Open settings.	system settings	other
+Show me the system settings.	system settings	other
+Open the app launcher.	system launcher	other
+Show the launcher, please.	system launcher	other
+Show my clipboard history.	system clipboard	other
+Open the clipboard.	system clipboard	other
+Open the emoji picker.	system emoji	other
+I need an emoji.	system emoji	other
+Turn on night light.	system nightlight on	other
+Enable night mode light, the night light.	system nightlight on	other
+Turn the nightlight off.	system nightlight off	other
+Turn on do not disturb.	system dnd on	other
+Silence my notifications.	system dnd on	other
+Turn off do not disturb, please.	system dnd off	other
+Put the computer to sleep.	system sleep	other
+Go to sleep.	system sleep	other
+Suspend the machine.	system sleep	other
+Restart the computer.	system restart	other
+Reboot, please.	system restart	other
+Shut down.	system shutdown	other
+Power off the computer.	system shutdown	other
+Log me out.	system logout	other
+Sign out, please.	system logout	other
+Open Firefox on workspace 2 and go there.	workspace 2 ; bring firefox	other
+Go to workspace three and open the terminal.	workspace 3 ; open terminal	other
+Switch to an empty workspace and launch Obsidian.	workspace empty ; open obsidian	other
+Mute the sound and lock the screen.	mute ; system lock	other
+Pause the music and turn on do not disturb.	media pause ; system dnd on	other
+Open Spotify and hit play.	open spotify ; media play	other
+Close this and go to workspace one.	close ; workspace 1	other
+Move this to workspace four and then follow it.	move 4 ; workspace 4	other
+Open a new tab and go to youtube.com.	press ctrl+t ; open https://youtube.com	browser
+Set volume to twenty and brightness to thirty.	volume 20 ; brightness 30	other
+Open the terminal and make it full screen.	open terminal ; fullscreen on	other
+Float this window and make it bigger.	float on ; resize bigger	other
+Select all and copy it.	press ctrl+a ; press ctrl+c	other
+Save the file, then close the window.	press ctrl+s ; close	other
+Turn on night light and dim the screen.	system nightlight on ; brightness down	other
+Open Discord and Spotify.	open discord ; open spotify	other
+Close Spotify and Discord, please.	close spotify ; close discord	other
+Don't close it.	MODEL	other
+Do not shut down the computer.	MODEL	other
+Never mind, don't open Spotify.	MODEL	other
+No, stop, I didn't mean mute.	MODEL	other
+What is the volume?	MODEL	other
+How bright is the screen right now?	MODEL	other
+What workspace am I on?	MODEL	other
+Is Spotify open?	MODEL	other
+Why is Firefox so slow?	MODEL	other
+How do I take a screenshot?	MODEL	other
+Can you tell me how to lock the screen?	MODEL	other
+What song is this?	MODEL	other
+Open the second email.	MODEL	browser
+Close the deal email.	MODEL	browser
+Search for the best pizza places nearby.	MODEL	browser
+Play that song by Adele.	MODEL	other
+Play some relaxing jazz.	MODEL	other
+Click the blue button.	MODEL	browser
+Reply to Sarah saying I'll be late.	MODEL	other
+Open the file I downloaded yesterday.	MODEL	other
+Find my tax documents.	MODEL	other
+Scroll down until you see the pricing section.	MODEL	browser
+Close all the tabs about flights.	MODEL	browser
+Open the link in the third paragraph.	MODEL	browser
+Summarize this page for me.	MODEL	browser
+Read this to me.	MODEL	other
+What does this error mean?	MODEL	other
+Move the important stuff to another workspace.	MODEL	other
+Put the windows side by side however makes sense.	MODEL	other
+Close everything except Firefox.	MODEL	other
+Close all the windows I'm not using.	MODEL	other
+Can you make it better?	MODEL	other
+Do that again.	MODEL	other
+Open it.	MODEL	other
+Move that over there.	MODEL	other
+The other one.	MODEL	other
+Turn it off.	MODEL	other
+Send this to John.	MODEL	other
+Order me a coffee.	MODEL	other
+Delete the last paragraph.	MODEL	other
+Type a polite reply declining the invitation.	MODEL	other
+Write an email to my boss asking for Friday off.	MODEL	other
+Pause the download.	MODEL	browser
+Mute John in the meeting.	MODEL	browser
+Mute this tab.	MODEL	browser
+Turn up the font size in the editor.	MODEL	other
+Skip the ad.	MODEL	browser
+Go back to the document we were working on.	MODEL	other
+Open the settings in Discord.	MODEL	other
+Save this image to my pictures folder.	MODEL	browser
+Restart the server in the terminal.	MODEL	other
+Shut down the Docker containers.	MODEL	other
+Close the pull request.	MODEL	browser
+Lock the spreadsheet cells.	MODEL	browser
+I was going to restart, but maybe later.	MODEL	other
+If the build fails, close the terminal.	MODEL	other
+Remind me to open Spotify at five.	MODEL	other
+Open whatever I was using before lunch.	MODEL	other
+Compose a new message in Discord to the team.	MODEL	other
+Check whether I have any new messages.	MODEL	other
+Log out of my Google account.	MODEL	browser
+Copy the phone number on this page.	MODEL	browser
+Add this song to my workout playlist.	MODEL	other
+I love the new Firefox logo.	MODEL	other
+My screen keeps going to sleep, can you fix that?	MODEL	other
+Don't lock the screen while I'm presenting.	MODEL	other
+Search YouTube for guitar lessons.	MODEL	browser
+Book the first flight that's under two hundred dollars.	MODEL	browser
+Fill in this form with my details.	MODEL	browser
+Full screen the video, not the window.	MODEL	browser
+Show me the volume settings for just Spotify.	MODEL	other
+Which tab is playing audio?	MODEL	browser

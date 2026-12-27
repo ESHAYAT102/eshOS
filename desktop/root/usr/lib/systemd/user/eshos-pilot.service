@@ -1,0 +1,19 @@
+[Unit]
+Description=Pilot, which works the screen for you and your agents
+# Needs the compositor and the sound server, and the PATH of the session, where
+# the agents' commands are.
+After=graphical-session.target pipewire.service
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/eshos-pilot daemon
+Restart=always
+RestartSec=1
+# The agents it starts go with it.
+KillMode=control-group
+TimeoutStopSec=3
+
+[Install]
+WantedBy=graphical-session.target

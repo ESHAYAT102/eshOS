@@ -124,6 +124,10 @@ Item {
           return { line: [[0.5 + 0.25 * c, 0.5 + 0.25 * s], [0.5 + 0.33 * c, 0.5 + 0.33 * s]], color: "#ffffff", width: 0.075 }
         })),
       description: "Arrange monitors and set their modes" },
+    // After Displays, so its "keep these settings?" countdown stays ahead.
+    // Its settings are in the eshOS menu (Setup > Pilot).
+    { id: "pilot", name: "Pilot", icon: "󰇀", color: "#0a84ff", default: true, source: "pilot/PilotAddon.qml",
+      description: "Say or type what to do on screen, on the island (Super + .)" },
     { id: "tray", name: "System Tray", icon: "󰀻", color: "#5e5ce6", default: false, source: "tray/TrayAddon.qml",
       zone: { minWidth: 260 },
       iconLayers: [

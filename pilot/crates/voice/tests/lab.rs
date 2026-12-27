@@ -1,0 +1,194 @@
+//! Needs real services, so all of it is ignored by default. Run in a lab, never
+//! on the desktop in use, one test at a time:
+//!
+//!   cargo test -p pilot-voice --test lab -- --ignored --test-threads=1 NAME
+//!
+//! whisper_*: the whisper.cpp server on 127.0.0.1:8178.
+//! voxtype_*: a VoxType daemon of its own, on a PipeWire of its own whose default
+//!   source is the monitor of a null sink called labmic.
+//! wispr_*: a nested Hyprland, and PILOT_BUSCTL set to the fake-wispr example.
+use pilot_voice::{Capture, Event, Events, Options};
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const RATE: usize = 16_000;
+const CLIP: &[u8] = include_bytes!("close.wav");
+
+fn options(source: &str, mic: &str) -> Options {
+    Options { source: source.into(), mic: mic.into(), silence_ms: 900, auto_stop: true }
+}
+
+/// The clip, once for each pause that follows it, as a WAV file.
+fn clip(name: &str, pauses_ms: &[usize]) -> String {
+    let mut sound = vec![0u8; RATE / 5 * 2];
+    for ms in pauses_ms {
+        sound.extend(&CLIP[44..]);
+        sound.extend(vec![0; RATE * ms / 1000 * 2]);
+    }
+    let mut file = CLIP[..40].to_vec();
+    file.extend((sound.len() as u32).to_le_bytes());
+    file.extend(sound);
+    let path = std::env::temp_dir().join(format!("pilot-voice-{}-{name}.wav", std::process::id()));
+    std::fs::write(&path, file).unwrap();
+    path.display().to_string()
+}
+
+/// Every event but the level, to the end.
+fn all(events: Events) -> Vec<Event> {
+    events.filter(|e| !matches!(e, Event::Level(_))).collect()
+}
+
+fn state() -> String {
+    let dir = std::env::var("XDG_RUNTIME_DIR").unwrap();
+    std::fs::read_to_string(format!("{dir}/voxtype/state")).unwrap_or_default()
+}
+
+/// Cancels at many moments. Not one event may follow.
+fn cancels(source: &str, mic: &str) {
+    for ms in [0, 5, 20, 60, 120, 200, 400, 800, 1300, 1700, 2000, 2300, 2600] {
+        let (capture, events) = Capture::start(options(source, mic)).unwrap();
+        let begun = Instant::now();
+        let mut player = None;
+        let mut seen = Vec::new();
+        while let Some(left) = Duration::from_millis(ms).checked_sub(begun.elapsed()) {
+            match events.recv_timeout(left) {
+                Ok(Event::Level(_)) => {}
+                Ok(e) => {
+                    if e == Event::Listening && source == "voxtype" {
+                        player = Some(Command::new("pw-play").args(["--target", "labmic", &clip("cancel", &[0])]).spawn().unwrap());
+                    }
+                    seen.push(e);
+                }
+                Err(_) => break,
+            }
+        }
+        let finished = seen.iter().any(|e| matches!(e, Event::Final(_)));
+        let asked = Instant::now();
+        capture.cancel();
+        let took = asked.elapsed();
+        while let Ok(e) = events.recv_timeout(Duration::from_secs(4)) {
+            panic!("{e:?} came after a cancel at {ms} ms");
+        }
+        println!("cancel at {ms} ms, returned in {took:?}, had seen {seen:?}{}", if finished { " (was over)" } else { "" });
+        if let Some(mut p) = player {
+            let _ = p.wait();
+        }
+    }
+}
+
+#[test]
+#[ignore]
+fn whisper_cancel_leaves_nothing() {
+    cancels("whisper", &format!("file:{}", clip("w", &[0])));
+}
+
+#[test]
+#[ignore]
+fn voxtype_cancel_leaves_nothing() {
+    cancels("voxtype", "labmic.monitor");
+    // Its transcription could still end now.
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(state(), "idle");
+    let dir = std::env::var("XDG_RUNTIME_DIR").unwrap() + "/eshos-pilot-voice";
+    let left: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|f| f.file_name()).collect();
+    let mine = std::process::id().to_string();
+    assert!(!left.iter().any(|f| f.to_string_lossy().starts_with(&mine)), "{left:?}");
+}
+
+#[test]
+#[ignore]
+fn voxtype_starts_again_right_after_a_cancel() {
+    for _ in 0..5 {
+        let (first, _events) = Capture::start(options("voxtype", "labmic.monitor")).unwrap();
+        std::thread::sleep(Duration::from_millis(250));
+        first.cancel();
+        let (_second, events) = Capture::start(options("voxtype", "labmic.monitor")).unwrap();
+        let heard = events.recv_timeout(Duration::from_secs(4));
+        assert_eq!(heard, Ok(Event::Listening));
+    }
+    // The last one lets go in the background.
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(state(), "idle");
+}
+
+#[test]
+#[ignore]
+fn whisper_goes_on_after_a_short_pause() {
+    let mic = format!("file:{}", clip("two", &[500, 0]));
+    let (_capture, events) = Capture::start(options("whisper", &mic)).unwrap();
+    let seen = all(events);
+    println!("{seen:?}");
+    let at = |f: fn(&Event) -> bool| seen.iter().position(f);
+    let (likely, resumed) = (at(|e| matches!(e, Event::Likely(_))).unwrap(), at(|e| *e == Event::Resumed).unwrap());
+    assert!(likely < resumed);
+    let Some(Event::Final(text)) = seen.last() else { panic!("no words") };
+    assert_eq!(text.to_lowercase().matches("close this window").count(), 2, "{text}");
+}
+
+#[test]
+#[ignore]
+fn whisper_hears_nothing_in_silence() {
+    let begun = Instant::now();
+    let (_capture, events) = Capture::start(options("whisper", &format!("file:{}", clip("none", &[])))).unwrap();
+    assert_eq!(all(events), [Event::Listening, Event::Nothing]);
+    assert!((7500..9000).contains(&begun.elapsed().as_millis()));
+}
+
+#[test]
+#[ignore]
+fn whisper_finishes_by_hand() {
+    let (capture, events) = Capture::start(options("whisper", &format!("file:{}", clip("hand", &[0])))).unwrap();
+    std::thread::sleep(Duration::from_millis(1650));
+    capture.finish();
+    let asked = Instant::now();
+    let seen = all(events);
+    println!("{:?} after finish: {seen:?}", asked.elapsed());
+    assert!(matches!(seen.last(), Some(Event::Final(t)) if t.to_lowercase().contains("close this window")));
+}
+
+/// Types into a real focused field through the clipboard, `runs` times.
+fn wispr(runs: usize) {
+    let qml = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/field.qml");
+    for _ in 0..runs {
+        let mut shell = Command::new("quickshell").args(["-p", qml]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+        let mut lines = BufReader::new(shell.stdout.take().unwrap()).lines().map_while(Result::ok);
+        assert!(lines.any(|l| l.contains("READY")));
+        Command::new("wl-copy").arg("the person's own").stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap();
+        let (capture, events) = Capture::start(options("wispr", &format!("file:{}", clip("wispr", &[0])))).unwrap();
+        let reader = std::thread::spawn(move || {
+            for text in lines.filter_map(|l| l.split_once("FIELD:").map(|(_, t)| t.to_string())) {
+                capture.field(&text);
+            }
+        });
+        let mut stopped = Instant::now();
+        let mut seen = Vec::new();
+        for e in events.filter(|e| !matches!(e, Event::Level(_))) {
+            if e == Event::Transcribing {
+                stopped = Instant::now();
+            }
+            seen.push(e);
+        }
+        println!("{:?} after its stop: {seen:?}", stopped.elapsed());
+        std::thread::sleep(Duration::from_millis(500));
+        let _ = shell.kill();
+        let _ = shell.wait();
+        reader.join().unwrap();
+        assert_eq!(seen, [Event::Listening, Event::Transcribing, Event::Final("Open the settings".into())]);
+        let clipboard = Command::new("wl-paste").arg("--no-newline").output().unwrap().stdout;
+        assert_eq!(String::from_utf8_lossy(&clipboard), "the person's own");
+    }
+}
+
+/// Only a delivery into the field counts. Never infer speech from clipboard contents.
+#[test]
+#[ignore]
+fn wispr_delivers() {
+    wispr(10);
+}
+
+#[test]
+#[ignore]
+fn wispr_cancel_leaves_nothing() {
+    cancels("wispr", &format!("file:{}", clip("wc", &[0])));
+}

@@ -25,3 +25,7 @@ require("default.hypr.workspace-layouts")
 -- After hypr/monitors.lua, so each monitor's mode, position and scale as
 -- chosen in the display panel win over a rule written there.
 require("default.hypr.monitor-settings")
+
+-- Last of all, so Pilot's shortcuts win over the ones in hypr/bindings.lua
+-- while it is on.
+require("default.hypr.pilot")
