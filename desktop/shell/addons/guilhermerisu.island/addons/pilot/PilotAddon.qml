@@ -150,7 +150,15 @@ Addon {
     send({ op: "stop" })
   }
 
+  // Escape. With another view open it is for that view, not for Pilot. While
+  // Pilot listens, Wispr Flow takes the key for itself and the view never
+  // gets it, so it is closed from here.
   function endSession() {
+    if (host.surfaceOpen && host.view !== "pilot") {
+      // A password prompt is only answered by the prompt itself.
+      if (voiceState === "listening" && host.view !== "polkit") host.view = "rest"
+      return
+    }
     if (!continuous) return
     stop()
     closeQuietly()

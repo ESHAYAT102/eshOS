@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import "../../components"
 import Quickshell
 import Quickshell.Bluetooth
+import qs.Ui as Ui
 
 // Bluetooth devices, opened from the Control Center's Bluetooth tile, laid out
 // like the Wi-Fi view and macOS's Bluetooth module: My Devices (connected
@@ -348,19 +349,12 @@ ColumnLayout {
               anchors.verticalCenter: parent.verticalCenter
               spacing: 8
               visible: !!row.modelData.toggle
-              Text {
-                id: spinner
+              Ui.WaveDots {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: bt.scanning
-                text: "󰑓"
+                running: visible && bt.active
                 color: bt.textMuted
-                font.family: bt.iconFont
-                font.pixelSize: bt.host.theme.px(14)
-                AmbientRotation {
-                  target: spinner
-                  period: 1200
-                  running: spinner.visible && bt.active
-                }
+                dot: bt.host.theme.px(3.5)
               }
               Chevron {
                 anchors.verticalCenter: parent.verticalCenter

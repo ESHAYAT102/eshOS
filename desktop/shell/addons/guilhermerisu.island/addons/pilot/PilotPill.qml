@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import "../../components"
+import qs.Ui as Ui
 
 // Pilot on the island while its view is closed (see PilotAddon): thinking or
 // acting, listening, or showing a result. It never takes the keyboard.
@@ -62,21 +63,9 @@ Item {
       }
     }
 
-    SiriDots {
+    Ui.WaveDots {
       anchors.centerIn: parent
-      width: implicitWidth
-      height: implicitHeight
-      scale: 0.68
-      visible: pill.pilot.phase === "thinking"
-      running: visible && pill.shown
-      // The dots are white; on a light fill they are darkened to be seen.
-      layer.enabled: pill.theme.luminance(pill.theme.background) > 0.45
-      layer.effect: MultiEffect { brightness: -0.85 }
-    }
-
-    WaveDots {
-      anchors.centerIn: parent
-      visible: pill.pilot.phase === "acting"
+      visible: pill.pilot.phase === "thinking" || pill.pilot.phase === "acting"
       running: visible && pill.shown
       color: pill.theme.accent
     }

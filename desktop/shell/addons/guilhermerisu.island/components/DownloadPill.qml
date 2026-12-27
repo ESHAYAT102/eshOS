@@ -1,10 +1,11 @@
 import QtQuick
 import Quickshell
+import qs.Ui as Ui
 
 // Download live activity, as iOS's, fed by DownloadTracker.qml (browser
 // downloads) and PackageUpdateTracker.qml (system updates). While running:
-// an arrow in a ring left of the clock, filling as it goes (spinning when
-// the size is unknown), and the time left, speed or phase on the right.
+// an arrow in a ring left of the clock, filling as it goes (three rising dots
+// when the size is unknown), and the time left, speed or phase on the right.
 // When done, it opens straight into a card: the file's icon, its name over
 // its size and folder, and an outlined check, each coming in from a blur in
 // turn.
@@ -52,8 +53,8 @@ IslandPill {
     opacity: pill.downloading ? 1 : 0
     Behavior on opacity { MotionAnimation { theme: pill.host.theme; pace: "fade"; curve: "fade" } }
 
-    // A still arrow inside a ring that fills with the progress, or spins
-    // when there's no size to measure against.
+    // A still arrow inside a ring that fills with the progress, or three rising
+    // dots when there's no size to measure against.
     Item {
       id: badge
       anchors.left: parent.left
@@ -61,11 +62,19 @@ IslandPill {
       anchors.verticalCenter: parent.verticalCenter
       width: 24; height: 24
       readonly property bool measured: !pill.packageMode && pill.tracker.progress >= 0
-      property real sweep: measured ? Math.max(0.03, pill.tracker.progress) : 0.7
+      property real sweep: measured ? Math.max(0.03, pill.tracker.progress) : 0
       Behavior on sweep { MotionAnimation { theme: pill.host.theme; pace: "expressive" } }
       onSweepChanged: progressArc.requestPaint()
+      Ui.WaveDots {
+        anchors.centerIn: parent
+        visible: !badge.measured
+        running: visible && pill.downloading && pill.visible
+        color: pill.activityAccent
+        dot: 4.5
+      }
       Rectangle {
         anchors.fill: parent
+        visible: badge.measured
         radius: width / 2
         color: "transparent"
         border.width: 2.5
@@ -74,6 +83,7 @@ IslandPill {
       Canvas {
         id: progressArc
         anchors.fill: parent
+        visible: badge.measured
         onPaint: {
           var ctx = getContext("2d")
           ctx.reset()
@@ -88,29 +98,10 @@ IslandPill {
           target: pill
           function onActivityAccentChanged() { progressArc.requestPaint() }
         }
-        AmbientRotation {
-          target: progressArc
-          running: pill.downloading && !badge.measured && pill.visible
-          // Once there's a size, carry on round to 12 o'clock rather than
-          // snapping back there.
-          onRunningChanged: {
-            if (running) unwind.stop()
-            else if (pill.visible) unwind.start()
-            else progressArc.rotation = 0
-          }
-        }
-        MotionAnimation {
-          id: unwind
-          target: progressArc
-          property: "rotation"
-          to: 360
-          theme: pill.host.theme
-          pace: "standard"
-          onFinished: progressArc.rotation = 0
-        }
       }
       Text {
         anchors.centerIn: parent
+        visible: badge.measured
         text: pill.packageMode ? "󰏗" : "󰁅"
         color: pill.activityAccent
         font.family: pill.host.theme.fontFamily

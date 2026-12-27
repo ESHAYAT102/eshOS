@@ -3,11 +3,12 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "../../components"
+import qs.Ui as Ui
 
 // Siri-style answers: a question typed in the launcher is sent to the chosen
 // AI through its command-line tool, signed in with your own account (Claude
 // Code's `claude -p`, `codex exec`, or Gemini / Antigravity's `agy -p`). Like Siri in the
-// Dynamic Island, a compact pill with glowing dots while it thinks, then the
+// Dynamic Island, a compact pill with rising dots while it thinks, then the
 // answer in large type as it arrives (Claude and Gemini stream word by word; Codex
 // answers at once). Copy appears on hover. Esc closes (and stops a pending
 // answer).
@@ -178,8 +179,8 @@ Item {
     // Room for the dots (drawn over the layout, below) while it thinks.
     Item {
       visible: answer.thinking
-      Layout.preferredWidth: dots.implicitWidth
-      Layout.preferredHeight: dots.implicitHeight
+      Layout.preferredWidth: 36
+      Layout.preferredHeight: 36
       Layout.leftMargin: 2
     }
 
@@ -216,14 +217,14 @@ Item {
     }
   }
 
-  // Thinking: Siri's glowing dots in a compact pill. Over the layout rather
+  // Thinking: three rising dots in a compact pill. Over the layout rather
   // than in it, so they fade out on top of the first words instead of pushing
-  // them down; they keep spinning until they're gone.
-  SiriDots {
+  // them down; they keep moving until they're gone.
+  Ui.WaveDots {
     id: dots
-    x: 2
-    width: implicitWidth
-    height: implicitHeight
+    x: 8
+    y: 6
+    color: answer.host.theme.accent
     opacity: answer.thinking ? 1 : 0
     visible: opacity > 0.01
     Behavior on opacity { MotionAnimation { theme: answer.host.theme; pace: answer.thinking ? "fade" : "exit"; curve: "fade" } }

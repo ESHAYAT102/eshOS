@@ -5,6 +5,7 @@ import Quickshell
 import "../../components"
 import "../terminal"
 import "Keys.js" as KeyNames
+import qs.Ui as Ui
 
 // Pilot's open view (see PilotAddon), one of: the field with the microphone
 // beside it, a confirmation, a new shortcut being pressed, a long answer, or
@@ -210,15 +211,11 @@ Item {
           }
         }
       }
-      SiriDots {
+      Ui.WaveDots {
         anchors.centerIn: parent
-        width: implicitWidth
-        height: implicitHeight
-        scale: 0.7
         visible: mic.busy
         running: visible && view.active
-        layer.enabled: view.theme.luminance(view.theme.background) > 0.45
-        layer.effect: MultiEffect { brightness: -0.85 }
+        color: view.theme.accent
       }
       Text {
         anchors.centerIn: parent
