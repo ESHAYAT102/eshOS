@@ -6,7 +6,7 @@
 
 <a href="https://eshos.eshayat.com/download"><img src="docs/download.svg" alt="Download eshOS" width="240" height="54"></a>
 
-Version 6.7 · 4.1 GiB · x86_64 · [SHA-256](https://eshos.eshayat.com/download.sha256)<br>
+Version 6.8 · 4.1 GiB · x86_64 · [SHA-256](https://eshos.eshayat.com/download.sha256)<br>
 Installing erases the disk you select. [Read this first](#before-you-install).
 
 <img src="docs/screenshots/welcome.webp" alt="The eshOS welcome card on the desktop" width="900">
@@ -42,14 +42,14 @@ text and works them with its own keyboard and pointer.
 | To | Do this |
 |---|---|
 | Open Pilot | <kbd>Super</kbd> + <kbd>.</kbd> or the AI key |
-| Stop a task, keep talking | Say "stop" |
+| Stop a task, keep talking | Say "stop", "cancel", "wait" or "that's enough" |
 | Stop Pilot | <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>.</kbd> or the stop button |
-| End a conversation | Say "stop listening", press the open key again, or <kbd>Esc</kbd> |
+| End a conversation | Say "stop listening", "close Pilot" or "goodbye", press the open key again, or <kbd>Esc</kbd> |
 | Start over | Say "new chat" |
 | Change anything | <kbd>Super</kbd> + <kbd>I</kbd>, then Pilot |
 
-- **Keeps listening.** Follow up without reopening it or saying "Pilot". Words
-  said while it works can stop it, correct it or queue the next request.
+- **Keeps listening.** Speak or type while Pilot works to add a step, correct
+  it or give it a different task. Say "stop" to stop it.
   "Keep Listening" can be turned off.
 - **Instant commands.** Plain requests such as "open Spotify", "workspace three"
   or "close it" run at once, without a model.
