@@ -12,6 +12,14 @@ pub trait Around {
     /// The number of the only element with exactly this name.
     fn element(&self, name: &str) -> Option<u32>;
     fn browser(&self) -> bool;
+    /// The click that opens a row of the list in front (see `notes`).
+    fn tap(&self, _noun: &str, _which: &crate::notes::Which, _select: bool) -> Option<String> {
+        None
+    }
+    /// The shortcut the app in front has for exactly these words.
+    fn app_key(&self, _said: &str) -> Option<&'static str> {
+        None
+    }
     /// The only button of this name that says whether it is open, and whether it is.
     fn folder(&self, _name: &str) -> Option<(u32, bool)> {
         None
@@ -80,6 +88,10 @@ pub fn lines(request: &str, around: &dyn Around) -> Option<Vec<String>> {
             app(&part, around)?;
             single(&format!("{verb} {part}"), around)
         })?;
+        // A number read from this window is no use once another is in front.
+        if all.iter().any(|l| l.starts_with("open ") || l.starts_with("focus ")) && found.iter().any(|l| l.starts_with("click ") || l.starts_with("double ")) {
+            return None;
+        }
         all.extend(found);
     }
     // "It's too loud, turn it down" is one step, not two.
@@ -807,6 +819,9 @@ fn keys(text: &str, around: &dyn Around) -> Option<Vec<String>> {
     if !anywhere.is_empty() {
         return one(format!("press {anywhere}"));
     }
+    if let Some(keys) = around.app_key(text) {
+        return one(format!("press {keys}"));
+    }
     // These mean other things outside a browser.
     if !around.browser() {
         return None;
@@ -879,7 +894,74 @@ fn single(text: &str, around: &dyn Around) -> Option<Vec<String>> {
         let name = [" button", " link", " tab"].iter().find_map(|s| rest.strip_suffix(s)).unwrap_or(rest);
         return around.element(rest).or_else(|| around.element(name)).map(|id| vec![format!("click {id}")]);
     }
-    folder(text, around).or_else(|| open(text, around))
+    row(text, around)
+        .or_else(|| folder(text, around))
+        .or_else(|| open(text, around))
+        .or_else(|| part(text, around))
+}
+
+/// "open the first chat", "open chat with Sam", "open Sam's chat in ZapFast".
+fn row(text: &str, around: &dyn Around) -> Option<Vec<String>> {
+    use crate::notes::Which;
+    let (verb, rest) = ["open up", "open", "show me", "show", "select", "go to", "switch to", "click on", "click", "play"]
+        .iter()
+        .find_map(|v| cut_start(text, v).map(|rest| (*v, rest)))?;
+    let select = verb == "select";
+    // The app may be named, at the end.
+    let (rest, app) = match rest.rsplit_once(" in ").or_else(|| rest.rsplit_once(" on ")) {
+        Some((head, app)) => (head, Some(app.strip_prefix("the ").unwrap_or(app))),
+        None => (rest, None),
+    };
+    let rest = ["the ", "my "].iter().find_map(|a| rest.strip_prefix(a)).unwrap_or(rest);
+    let places = ["last", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+    let place = |word: &str| places.iter().position(|p| *p == word).or((word == "top").then_some(1));
+    let nouns = ["chat", "conversation", "folder", "file", "tab", "song", "track", "album"];
+    let noun = |word: &str| nouns.iter().copied().find(|n| *n == word);
+    let (noun, which) = if let Some((first, last)) = rest.split_once(' ')
+        && let (Some(n), Some(noun)) = (place(first), noun(last))
+    {
+        (noun, Which::Nth(n))
+    } else if let Some((first, name)) = rest.split_once(' ')
+        && let Some(noun) = noun(first)
+    {
+        let name = ["with ", "from ", "of ", "called ", "named "].iter().find_map(|w| name.strip_prefix(w)).unwrap_or(name);
+        (noun, Which::Named(name))
+    } else {
+        let (name, last) = rest.rsplit_once(' ')?;
+        let name = name.strip_suffix("'s").or_else(|| name.strip_suffix("’s")).unwrap_or(name);
+        (noun(last)?, Which::Named(name))
+    };
+    match app {
+        // Another app: bring it up, then find the row in what it shows.
+        Some(app) if crate::notes::lists_of(app, noun) => {
+            let which = match which {
+                Which::Nth(0) => "last".into(),
+                Which::Nth(n) => n.to_string(),
+                Which::Named(name) => quote(name),
+            };
+            let select = if select { " select" } else { "" };
+            Some(vec![format!("open {app}"), format!("tap {noun} {which}{select}")])
+        }
+        Some(_) => None,
+        None => around.tap(noun, &which, select).and_then(one),
+    }
+}
+
+/// "open the calls tab", "go to settings": a button of the app in front.
+fn part(text: &str, around: &dyn Around) -> Option<Vec<String>> {
+    // A button said by its whole name: "toggle sidebar", "go back".
+    let whole = match text {
+        "go back" => around.element(text).or_else(|| around.element("back")),
+        _ if text.contains(' ') => around.element(text),
+        _ => None,
+    };
+    if let Some(id) = whole {
+        return Some(vec![format!("click {id}")]);
+    }
+    let rest = ["open", "go to", "show", "switch to"].iter().find_map(|v| cut_start(text, v))?;
+    let rest = rest.strip_prefix("the ").unwrap_or(rest);
+    let name = [" tab", " page", " view", " section", " button", " menu"].iter().find_map(|s| rest.strip_suffix(s)).unwrap_or(rest);
+    around.element(name).map(|id| vec![format!("click {id}")])
 }
 
 /// "open the Essentials folder": a button that says whether it is open.

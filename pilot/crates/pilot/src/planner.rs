@@ -534,7 +534,9 @@ impl instant::Around for Around<'_> {
         self.last.clone()
     }
     fn element(&self, name: &str) -> Option<u32> {
-        let mut same = self.screen.elements.iter().filter(|e| e.id != 0 && e.name.trim().eq_ignore_ascii_case(name));
+        // "Settings (Ctrl+,)" is called Settings.
+        let own = |e: &pilot_desktop::Element| e.name.split(" (").next().unwrap_or("").trim().eq_ignore_ascii_case(name);
+        let mut same = self.screen.elements.iter().filter(|e| e.id != 0 && own(e));
         let first = same.next()?;
         same.next().is_none().then_some(first.id)
     }
@@ -543,6 +545,13 @@ impl instant::Around for Around<'_> {
         let hint = self.screen.elements.iter().find(|e| e.id == id)?.hint.to_lowercase();
         let open = hint.ends_with("open");
         (open || hint.ends_with("closed")).then_some((id, open))
+    }
+    fn tap(&self, noun: &str, which: &crate::notes::Which, select: bool) -> Option<String> {
+        crate::notes::tap(self.screen, noun, which, select)
+    }
+    fn app_key(&self, said: &str) -> Option<&'static str> {
+        let window = self.screen.window.as_ref()?;
+        crate::notes::key(&window.class, &window.title, said)
     }
     fn browser(&self) -> bool {
         let class = self.screen.window.as_ref().map(|w| w.class.to_lowercase()).unwrap_or_default();
@@ -565,6 +574,8 @@ fn first(engine: &Engine, request: &str, screen: &Screen, previous: Option<&str>
         Some(old) => prompt::steering(&format!("Interrupted request: {old}\nLatest instruction: {request}"), &screen.render(), screen.blind),
         None => prompt::first(request, &screen.render(), screen.blind),
     };
+    let (class, title) = screen.window.as_ref().map_or(("", ""), |w| (w.class.as_str(), w.title.as_str()));
+    let prompt = crate::notes::about(request, class, title) + &prompt;
     engine.history.with_context(prompt)
 }
 
@@ -663,7 +674,9 @@ fn work(
             ui.target = None;
         });
         let full = changes.starts_with("window ");
-        let text = prompt::next(&notes, &changes, full) + &note;
+        // A window the model has just arrived in comes with its shortcuts.
+        let skill = after.window.as_ref().filter(|_| full).map_or(String::new(), |w| crate::notes::about("", &w.class, &w.title));
+        let text = skill + &prompt::next(&notes, &changes, full) + &note;
         (task, replies) = model_call(&session.cancel, move |cancel| {
             if !notes.is_empty() || !finished(&replies, cancel) { task.interrupt(); }
             if cancel.stopped() { return Err("Stopped.".into()); }

@@ -9,6 +9,7 @@ mod keys;
 mod log;
 mod mcp;
 mod named;
+mod notes;
 mod planner;
 mod prompt;
 mod reply;

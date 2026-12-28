@@ -1,0 +1,131 @@
+# What Pilot knows about the apps on eshOS.
+#
+# "= classes : names" starts an app: parts of its window class or title, then the
+# names a person calls it. Each "keys | phrase, phrase" line is a shortcut: the
+# model is told it, and a request that is exactly one of the phrases presses it
+# with no model, when that app is in front. A shortcut with no phrase after a
+# dash is only told to the model. "> " lines are advice to the model.
+# "@ nouns | role | name ending | click or double" is a list whose rows can be
+# opened by place or by name ("open the second chat", "open chat with Sam"),
+# read from the window at that moment, so any window size works. A name ending
+# that starts with ! leaves those rows out, and one that starts with ~ is the
+# start of the row's description instead. "row<" is the leftmost column only: a
+# list beside a chat, there only while its Search box is.
+# A shortcut that switches something on and off gets "toggle …" phrases only:
+# "show" would hide what is already shown.
+
+= nautilus : files, file manager, nautilus, folder, folders
+@ folder | cell | . folder | double
+@ file | cell | !. folder | double
+> `open ~/Downloads` goes straight to a folder. ctrl+l then type a path also does.
+ctrl+shift+n | new folder, make a new folder, create a new folder
+ctrl+h | toggle hidden files
+ctrl+t | new tab, open a new tab
+ctrl+w | close tab, close this tab
+alt+left | go back, back
+alt+right | go forward, forward
+alt+up | go up, parent folder, go to the parent folder, go up a folder
+ctrl+f | search files, search this folder
+f9 | toggle sidebar, toggle the sidebar
+ctrl+1 | list view, show as a list
+ctrl+2 | grid view, icon view, show as a grid
+ctrl+l - type a path
+f2 - rename the selected file
+alt+enter - properties of the selection
+
+= zen firefox chromium brave : browser, web browser, zen, firefox, chromium, website, youtube, google
+@ tab | tab |  | click
+> `open https://…` with the search in the address beats clicking through a page.
+ctrl+l - the address bar; type, then press enter
+ctrl+shift+a | search tabs
+ctrl+h - history
+ctrl+j - downloads
+ctrl+d | bookmark this page, bookmark this
+
+= ghostty org.eshos.terminal : terminal, ghostty, command line
+ctrl+shift+t | new tab, open a new tab
+ctrl+tab | next tab
+ctrl+shift+o | split right, split to the right
+ctrl+shift+e | split down, split below
+ctrl+shift+f | search the terminal, find in terminal
+ctrl+l | clear the screen, clear the terminal
+ctrl+= | zoom in, bigger text
+ctrl+- | zoom out, smaller text
+ctrl+0 | reset zoom, reset the zoom
+ctrl+shift+c - copy
+ctrl+shift+v - paste
+
+= dev.zed : zed, code editor
+ctrl+p - open a file by name
+ctrl+shift+p | command palette
+ctrl+shift+f | search the project, search in the project
+ctrl+s | save all
+
+= obsidian : obsidian, note, notes
+ctrl+n | new note
+ctrl+o - open a note by name: type it, press enter
+ctrl+p | command palette
+ctrl+shift+f | search notes, search my notes
+ctrl+e | toggle reading view
+
+= zapfast : zapfast, whatsapp
+@ chat, conversation | button | unread message, unread messages | click
+ctrl+shift+1 - chats
+ctrl+shift+2 - calls
+ctrl+, - settings
+> A chat's row names the person and how much is unread.
+
+= sonora : sonora, music player
+@ song, track | row |  | double
+@ album | button | ~album · | click
+
+= spotify : spotify
+ctrl+l - search; type, then look
+ctrl+right | next song, next track
+ctrl+left | previous song, previous track
+
+= discord : discord
+ctrl+k - jump to a server, channel or person: type the name, press enter
+ctrl+shift+m | toggle my mic
+ctrl+shift+d | toggle deafen
+
+= telegram : telegram
+@ chat, conversation | row< |  | click
+> To message someone: click the search field, type the name, press enter, type the message, press enter.
+escape - leave the chat
+
+= papers : papers, pdf, document viewer
+ctrl+f | search the document, find in document
+ctrl+p | print
+f9 | toggle sidebar, toggle the sidebar
+ctrl+pagedown | next page
+ctrl+pageup | previous page
+ctrl+= | zoom in
+ctrl+- | zoom out
+
+= imv : image viewer, imv
+right | next picture, next image, next photo
+left | previous picture, previous image, previous photo
+ctrl+r | rotate, rotate it, rotate the picture
+f - full screen on or off
+q - quit
+
+= mpv : mpv, video, video player
+space - play or pause
+f - full screen on or off
+right | skip forward, skip ahead
+left | skip back, rewind
+m - mute on or off
+j - next subtitle track
+q - quit
+
+= btop : btop, task manager, system monitor
+f - filter processes by name
+q - quit
+
+= yazi : yazi
+. | toggle hidden files
+q - quit
+
+= nvim : neovim, nvim, vim
+> Press escape first, then type ":w\n" to save or ":wq\n" to save and quit.

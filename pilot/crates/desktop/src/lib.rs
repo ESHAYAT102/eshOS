@@ -177,11 +177,21 @@ impl Desktop {
         let scale = monitors.iter().find(|m| screen::overlap(w.rect, m.rect).is_some()).map_or(1.0, |m| m.scale);
         // An application that hangs, or a missing accessibility bus, still
         // leaves the windows.
-        let Ok(Some(tree)) = self.a11y.tree(&w, all, scale) else {
+        let read = || {
+            let tree = self.a11y.tree(&w, all, scale).ok().flatten()?;
+            let found = screen::elements(&tree, &screen::Place { window: &w, all });
+            Some((tree, found))
+        };
+        let mut first = read();
+        // A new window can get the address of one just closed, and what was
+        // kept under it shows nothing: look for the window afresh.
+        if first.as_ref().is_some_and(|(_, found)| found.elements.is_empty()) && self.a11y.forget(&w) {
+            first = read();
+        }
+        let Some((tree, found)) = first else {
             s.blind = true;
             return Ok((s, false));
         };
-        let found = screen::elements(&tree, &screen::Place { window: &w, all });
         let (mut elements, mut in_page) = (found.elements, found.in_page);
         (s.beyond, s.beyond_more) = (found.beyond, found.beyond_more);
         s.blind = elements.is_empty();
@@ -269,6 +279,14 @@ impl Desktop {
             if !e.name.contains(element.name.split(" | ").next().unwrap_or("")) {
                 return None;
             }
+            e.name = element.name.clone();
+        }
+        // Telegram lists a chat by the parts of its row but names it in another
+        // order. It is the same chat while it still begins with who it is.
+        if toolkit != a11y::Toolkit::Gtk4
+            && e.role == Role::Row
+            && element.name.split_once(" | ").is_some_and(|(who, _)| !who.is_empty() && e.name.starts_with(&format!("{who}, ")))
+        {
             e.name = element.name.clone();
         }
         Some(Element { id: element.id, dialog: element.dialog.clone(), ..e })

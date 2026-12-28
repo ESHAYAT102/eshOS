@@ -556,7 +556,7 @@ impl A11y {
     }
 
     /// Drops what is known about a window. False: nothing was.
-    fn forget(&self, w: &Window) -> bool {
+    pub(crate) fn forget(&self, w: &Window) -> bool {
         let mut known = self.known();
         known.apps.remove(&w.pid);
         known.frames.remove(&w.address).is_some()

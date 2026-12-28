@@ -720,6 +720,22 @@ impl Session<'_> {
         self.update(|ui| ui.step = words.to_string());
     }
 
+    /// The click a `tap` stands for, on the window as it is now. An app that
+    /// was only just opened gets a moment to show its list.
+    fn row(&mut self, noun: &str, which: &crate::notes::Which, select: bool) -> Result<String, Fail> {
+        for _ in 0..10 {
+            self.read().map_err(Fail::Error)?;
+            if let Some(line) = crate::notes::tap(&self.screen, noun, which, select) {
+                return Ok(line);
+            }
+            if self.cancel.stopped() {
+                return Err(Fail::Stopped);
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        Err(Fail::Error(format!("There is no such {noun} to be seen")))
+    }
+
     pub fn line(&mut self, line: &str) -> Result<Ran, Fail> {
         if self.cancel.stopped() {
             return Err(Fail::Stopped);
@@ -733,7 +749,11 @@ impl Session<'_> {
             self.wants_picture = true;
             return Ok(Ran::Look);
         }
-        let line = crate::named::check(line, &self.screen).map_err(Fail::Error)?;
+        let line = match crate::notes::parse_tap(line) {
+            Some((noun, which, select)) => self.row(noun, &which, select)?,
+            None => line.to_string(),
+        };
+        let line = crate::named::check(&line, &self.screen).map_err(Fail::Error)?;
         let command = match pilot_act::parse_line(&line).map_err(Fail::Error)? {
             None => return Ok(Ran::Nothing),
             Some(Command::Look) => return Ok(Ran::Look),
