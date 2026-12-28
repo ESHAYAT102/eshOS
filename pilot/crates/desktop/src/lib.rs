@@ -207,6 +207,11 @@ impl Desktop {
     /// Reads until the screen has changed and then stayed as it is for a
     /// moment, or until it is clear that nothing is going to happen.
     pub fn settle(&self, before: &Screen, max: Duration) -> Result<Screen, String> {
+        self.settle_until(before, max, &Cancel::default())
+    }
+
+    /// Steering must not wait for the abandoned action's screen to settle.
+    pub fn settle_until(&self, before: &Screen, max: Duration, cancel: &Cancel) -> Result<Screen, String> {
         let start = Instant::now();
         // The same window as before, unless that was simply the active one.
         let window = before.window.as_ref().filter(|w| !w.active).map(|w| w.address.clone());
@@ -216,7 +221,15 @@ impl Desktop {
         let mut since = start;
         loop {
             let left = max.saturating_sub(start.elapsed());
-            std::thread::sleep(STILL.min(left));
+            let until = Instant::now() + STILL.min(left);
+            loop {
+                if cancel.stopped() {
+                    return Err("Stopped.".into());
+                }
+                let remaining = until.saturating_duration_since(Instant::now());
+                if remaining.is_zero() { break; }
+                std::thread::sleep(remaining.min(Duration::from_millis(10)));
+            }
             let (now, busy) = match self.read_with(&opts) {
                 Ok(r) => r,
                 // The window was closed.

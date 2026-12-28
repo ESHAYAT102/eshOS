@@ -96,7 +96,7 @@ Item {
   }
 
   // Working: who asked for it, when not the person, over the step; under it,
-  // in an ongoing session, what it hears and what comes next.
+  // in an ongoing session, what it hears.
   Column {
     id: doing
     anchors.left: lead.right
@@ -162,10 +162,18 @@ Item {
       visible: pill.pilot.continuous
       text: pill.pilot.hearing
     }
-    Line {
-      visible: pill.pilot.queued.length > 0
-      text: pill.pilot.queued.length === 1 ? "1 more waiting" : pill.pilot.queued.length + " more waiting"
-    }
+  }
+  MouseArea {
+    anchors.left: doing.left
+    anchors.right: stop.left
+    anchors.top: parent.top
+    anchors.bottom: parent.bottom
+    enabled: pill.working && !pill.pilot.stopping
+    cursorShape: Qt.PointingHandCursor
+    Accessible.role: Accessible.Button
+    Accessible.name: "Type to steer Pilot"
+    Accessible.onPressAction: pill.pilot.pillClicked()
+    onClicked: pill.pilot.pillClicked()
   }
 
   // Listening, or waiting on an answer: one line.

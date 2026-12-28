@@ -673,12 +673,16 @@ impl Act<'_> {
         // Firefox scrolls the page instead of the list when the wheel turns too
         // soon after the pointer came.
         nap(Duration::from_millis(20), self.cancel)?;
-        for _ in 0..count {
+        for notch in 0..count {
             if self.cancel.stopped() {
                 return Err("stopped".into());
             }
             self.input.wheel(dir)?;
-            std::thread::sleep(Duration::from_millis(2));
+            // Don't flood the application with wheel events it will animate
+            // long after Stop. Check cancellation between individual notches.
+            if notch + 1 < count {
+                nap(Duration::from_millis(50), self.cancel)?;
+            }
         }
         let way = match dir {
             Dir::Up => "up",

@@ -98,9 +98,9 @@ fn agents(runs: usize) -> Result<(), String> {
             let mut text = String::new();
             loop {
                 match replies.recv_timeout(Duration::from_secs(60)) {
-                    Ok(Event::Delta(more)) => {
+                    Ok(Event::Delta(more, at)) => {
                         if text.is_empty() {
-                            word.push(begun.elapsed());
+                            word.push(at.duration_since(begun));
                         }
                         let had = text.contains('\n');
                         text += &more;

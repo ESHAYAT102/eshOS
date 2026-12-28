@@ -65,6 +65,7 @@ pub struct Options {
     /// 16 kHz mono recording instead, for tests. Wispr Flow records with
     /// the microphone chosen in its own settings.
     pub mic: String,
+    /// Base quiet time before auto-stop. Longer pauses in the same request can extend it.
     pub silence_ms: u64,
     pub auto_stop: bool,
 }
@@ -73,8 +74,12 @@ pub struct Options {
 pub enum Event {
     /// The microphone is live.
     Listening,
+    /// First detected speech during continuous listening, before recognition.
+    Speaking,
     /// 0..1, about 20 a second.
     Level(f32),
+    /// Provisional words from the local VoxType model, while still listening.
+    Partial(String),
     /// Probably the whole request: start thinking, do not act yet.
     Likely(String),
     /// They went on talking: drop the last `Likely`.
@@ -82,6 +87,8 @@ pub enum Event {
     /// Wispr Flow needs the Pilot field focused. Call `Capture::focused`
     /// only once it has focus, and keep it there until capture ends.
     NeedFocus,
+    /// The end of speech was just decided, after this long without any.
+    Ended(u64),
     Transcribing,
     /// The request.
     Final(String),
@@ -160,6 +167,23 @@ impl Capture {
     pub fn field(&self, text: &str) {
         let _ = self.to.send(Msg::Field(text.into()));
     }
+}
+
+#[test]
+#[ignore = "requires local VoxType with a decoder slower than the gap after endpoint"]
+fn voxtype_keeps_listening_during_final_decode() {
+    let clip = mic::wav(include_bytes!("../tests/close.wav")).unwrap();
+    let sound = [vec![0; 3200], clip.clone(), vec![0; 11680], clip].concat();
+    let file = std::env::temp_dir().join(format!("pilot-continue-{}.wav", std::process::id()));
+    std::fs::write(&file, voxtype::wav(&sound)).unwrap();
+    let opts = Options { source: "voxtype".into(), mic: format!("file:{}", file.display()), silence_ms: 650, auto_stop: true };
+    let (_capture, events) = Capture::begin(opts, true, false).unwrap();
+    let seen: Vec<_> = events.filter(|e| !matches!(e, Event::Level(_))).collect();
+    std::fs::remove_file(file).unwrap();
+    println!("{seen:?}");
+    assert!(seen.windows(2).any(|pair| pair == [Event::Transcribing, Event::Resumed]));
+    let Some(Event::Final(text)) = seen.last() else { panic!("no final transcript") };
+    assert_eq!(text.to_lowercase().matches("close this window").count(), 2);
 }
 
 /// A forgotten capture must not go on listening.

@@ -305,7 +305,7 @@ impl Turn {
         let text = self.dedup.push(part, text);
         if let (Some(tx), false) = (&self.tx, text.is_empty()) {
             self.spoke = true;
-            let _ = tx.send(Event::Delta(text));
+            let _ = tx.send(Event::Delta(text, std::time::Instant::now()));
         }
     }
 
@@ -435,6 +435,6 @@ mod tests {
         turn.cancel();
         turn.delta("a", " 5");
         turn.done();
-        assert_eq!(rx.iter().collect::<Vec<_>>(), [Event::Delta("click".into())]);
+        assert!(matches!(rx.iter().collect::<Vec<_>>().as_slice(), [Event::Delta(s, _)] if s == "click"));
     }
 }

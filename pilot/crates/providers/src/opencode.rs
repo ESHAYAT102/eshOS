@@ -514,14 +514,14 @@ mod tests {
         ));
         chats.take(&event("session.execution.succeeded", json!({"sessionID":"ses_1"})));
         let got: Vec<_> = rx.try_iter().collect();
-        assert_eq!(
-            got,
+        assert!(matches!(
+            got.as_slice(),
             [
-                Event::Delta("click".into()),
-                Event::Delta(" 5\n".into()),
+                Event::Delta(a, _),
+                Event::Delta(b, _),
                 Event::Done { input_tokens: 167, output_tokens: 18 }
-            ]
-        );
+            ] if a == "click" && b == " 5\n"
+        ));
     }
 
     #[test]

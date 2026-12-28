@@ -160,11 +160,13 @@ fn busy() {
     say("Wait fifteen seconds, then scroll down.");
     let s = until("waiting", &working);
     println!("busy: {} | {} | {}", s["phase"], s["step"], s["voice_state"]);
+    let began = Instant::now();
     say("Switch to Ghostty.");
-    let s = until("queued", &|s| s["queued"].as_array().is_some_and(|q| !q.is_empty()));
-    println!("queued while {}: {}", s["step"], s["queued"]);
-    until("queued ran", &|_| front() == "com.mitchellh.ghostty");
-    println!("queued request ran after the task");
+    let s = until("switched before the old task finished", &|s| {
+        s["phase"] == "done" && front() == "com.mitchellh.ghostty"
+    });
+    assert!(began.elapsed() < Duration::from_secs(12), "{s}");
+    assert!(s.get("queued").is_none());
     until("idle again", &|s| s["phase"] == "input");
 
     say("Wait fifteen seconds, then scroll down.");
@@ -234,6 +236,29 @@ fn typed_followups() {
     run("wtype",&["-k","Escape"]);
     wait("phase","idle");
     pilot(&["set","confirm","risky"]);
+}
+
+/// A typed steering request replaces a confirmation from another client.
+/// No model is needed: both requests use the instant path.
+#[test]
+#[ignore]
+fn typed_steering_replaces_a_confirmation() {
+    lab();
+    pilot(&["set", "voice", "off"]);
+    pilot(&["set", "confirm", "risky"]);
+    let old = std::thread::spawn(|| {
+        Command::new(env!("CARGO_BIN_EXE_eshos-pilot")).args(["ask", "close this window"]).output().unwrap()
+    });
+    let pending = wait("phase", "confirm");
+    assert_eq!(pending["confirm"]["action"], "Close");
+    assert!(pilot(&["ask", "scroll down"]).contains("Scrolled down"));
+    let stopped = old.join().unwrap();
+    assert!(!stopped.status.success(), "{stopped:?}");
+    let next = wait("phase", "done");
+    assert_eq!(next["request"], "scroll down");
+    assert!(next["confirm"].is_null());
+    lab();
+    pilot(&["stop"]);
 }
 #[test]
 #[ignore]

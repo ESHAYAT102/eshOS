@@ -49,7 +49,8 @@ fn main() {
     }
     let [source, mic, runs, clips @ ..] = &args[..] else { panic!("voice-bench SOURCE MIC RUNS CLIP.wav…") };
     let runs: usize = runs.parse().unwrap();
-    let (mut listening, mut fin, mut likely) = (vec![], vec![], vec![]);
+    let (mut listening, mut partial, mut likely) = (vec![], vec![], vec![]);
+    let (mut endpoint, mut after_endpoint, mut fin) = (vec![], vec![], vec![]);
     let (mut wrong, mut total, mut failed) = (0, 0, 0);
     for clip in clips.iter().cycle().take(runs.max(clips.len())) {
         let text = std::fs::read_to_string(clip.replace(".wav", ".txt")).unwrap();
@@ -73,7 +74,9 @@ fn main() {
         let (_capture, events) = Capture::start(opts).unwrap();
         let mut spoken = begun;
         let mut player: Option<std::thread::JoinHandle<Instant>> = None;
+        let mut first_partial = None;
         let mut first_likely = None;
+        let mut decided = None;
         let mut heard = String::new();
         for event in events {
             let now = Instant::now();
@@ -89,8 +92,10 @@ fn main() {
                         }));
                     }
                 }
+                Event::Partial(_) => { first_partial.get_or_insert(now); }
                 Event::Likely(_) => first_likely = Some(now),
                 Event::Resumed => first_likely = None,
+                Event::Ended(_) => decided = Some(now),
                 Event::Final(t) => {
                     heard = t;
                     spoken = now;
@@ -113,8 +118,15 @@ fn main() {
         };
         let since = |t: Instant| t.saturating_duration_since(ended).as_millis();
         fin.push(since(spoken));
+        if let Some(p) = first_partial {
+            partial.push(p.duration_since(begun).as_millis());
+        }
         if let Some(l) = first_likely {
             likely.push(since(l));
+        }
+        if let Some(at) = decided {
+            endpoint.push(since(at));
+            after_endpoint.push(spoken.saturating_duration_since(at).as_millis());
         }
         if bad > 0 {
             println!("  {bad} wrong: {heard}");
@@ -122,8 +134,10 @@ fn main() {
     }
     println!("{source} through {mic}, silence {} ms, {failed} failed", silence());
     spread("start -> Listening", listening);
+    spread("start -> first Partial", partial);
     spread("end of speech -> Likely", likely);
-    spread("end of speech -> Final", fin.clone());
-    spread("  of which after the silence wait", fin.iter().map(|m| m.saturating_sub(silence() as u128)).collect());
+    spread("end of speech -> Ended", endpoint);
+    spread("end of speech -> Final", fin);
+    spread("Ended -> Final", after_endpoint);
     println!("words right: {} of {total} ({:.1} %)", total - wrong.min(total), 100.0 - wrong as f32 * 100.0 / total as f32);
 }

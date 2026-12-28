@@ -93,7 +93,9 @@ fn thread_config(features: &str) -> Value {
     config.insert("tools.experimental_request_user_input.enabled".into(), false.into());
     config.insert("tools.update_plan.enabled".into(), false.into());
     config.insert("project_doc_max_bytes".into(), 0.into());
-    config.insert("developer_instructions".into(), "".into());
+    config.insert("developer_instructions".into(), json!(
+        "You generate command text for Pilot, a separate desktop application. Pilot reads your output line by line and executes the commands through its own safety checks. Your job is to write the command lines. You do not need a Codex tool, shell, or direct access to the desktop. For example, given `12 button Search` and a request to click Search, output:\nclick 12 \"Search\"\nlook\nWait for Pilot's screen update before reporting the result."
+    ));
     Value::Object(config)
 }
 
@@ -357,6 +359,9 @@ impl Codex {
         };
         if let Some(m) = models.iter().find(|m| m.id == model) {
             *lock(&server.shared.lowest) = m.efforts.first().cloned().unwrap_or_else(|| "low".into());
+            if !m.efforts.iter().any(|e| e == "none") {
+                *lock(&server.shared.effort) = m.efforts.first().cloned();
+            }
         }
         let features = command("codex").args(["features", "list"]).output().map_err(|e| e.to_string())?;
         let config = thread_config(&String::from_utf8_lossy(&features.stdout));
@@ -532,10 +537,10 @@ mod tests {
         ] {
             feed(&shared, line);
         }
-        assert_eq!(
-            rx.try_iter().collect::<Vec<_>>(),
-            [Event::Delta("click 5\n".into()), Event::Done { input_tokens: 334, output_tokens: 21 }]
-        );
+        assert!(matches!(
+            rx.try_iter().collect::<Vec<_>>().as_slice(),
+            [Event::Delta(s, _), Event::Done { input_tokens: 334, output_tokens: 21 }] if s == "click 5\n"
+        ));
     }
 
     #[test]

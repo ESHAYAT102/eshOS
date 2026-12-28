@@ -58,8 +58,7 @@ pub struct Ui {
     pub shortcuts: Vec<String>,
     pub stop: String,
     pub recording_keys: bool,
-    /// Asked for while another task ran; done after it.
-    pub queued: Vec<String>,
+    pub editing: bool,
 }
 
 impl Default for Ui {
@@ -86,7 +85,7 @@ impl Default for Ui {
             shortcuts: Vec::new(),
             stop: String::new(),
             recording_keys: false,
-            queued: Vec::new(),
+            editing: false,
         }
     }
 }
@@ -94,12 +93,10 @@ impl Default for Ui {
 impl Ui {
     pub fn next_turn(&mut self) {
         let continuous = self.continuous;
-        let queued = std::mem::take(&mut self.queued);
         // An ongoing session's microphone stays as it is from turn to turn.
         let voice = (self.listening, self.voice_state);
         self.clear();
         self.continuous = continuous;
-        self.queued = queued;
         if continuous {
             (self.listening, self.voice_state) = voice;
         }
@@ -112,6 +109,7 @@ impl Ui {
             model: std::mem::take(&mut self.model),
             shortcuts: std::mem::take(&mut self.shortcuts),
             stop: std::mem::take(&mut self.stop),
+            editing: self.editing,
             ..Ui::default()
         };
     }

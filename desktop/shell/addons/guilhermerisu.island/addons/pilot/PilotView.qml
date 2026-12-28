@@ -17,6 +17,7 @@ Item {
   property bool active: false
   readonly property var theme: host.theme
   readonly property string mode: pilot.mode
+  readonly property bool steering: pilot.working || pilot.waiting
 
   // The island takes each mode's shape.
   readonly property int surfaceWidth: mode === "answer" ? 580 : mode === "field" ? 460 : 420
@@ -29,12 +30,11 @@ Item {
     : mode === "answer" ? reader.implicitHeight
     : away.implicitHeight
 
-  // The keyboard is taken as the view opens and whenever its mode changes,
-  // and taken back if something else in the island gets it.
+  // The keyboard is taken as the view opens and whenever its mode changes.
   function takeFocus() {
     if (!active || pilot.compact) return
-    if (mode === "field") input.forceActiveFocus()
-    else if (mode === "confirm") question.forceActiveFocus()
+    if (voiceSink.wanted) voiceSink.forceActiveFocus()
+    else if (mode === "field" || mode === "confirm") input.forceActiveFocus()
     else if (mode === "keys") recorder.forceActiveFocus()
     else if (mode === "answer") reader.forceActiveFocus()
     else away.forceActiveFocus()
@@ -47,6 +47,7 @@ Item {
 
   Keys.onEscapePressed: {
     if (pilot.continuous) pilot.endSession()
+    else if (mode === "confirm") pilot.reply(false, view.Window.window)
     else host.view = "rest"
   }
 
@@ -54,10 +55,11 @@ Item {
 
   Rectangle {
     id: field
+    parent: view.mode === "confirm" ? steeringSlot : view
     width: parent.width
     height: 44
     radius: 22
-    visible: view.mode === "field"
+    visible: view.mode === "field" || view.mode === "confirm"
     color: view.theme.well
 
     // Set while the text is changed from here, so it isn't reported as the
@@ -97,8 +99,8 @@ Item {
     Item {
       anchors.left: parent.left
       anchors.leftMargin: 18
-      anchors.right: mic.left
-      anchors.rightMargin: 10
+      anchors.right: mic.visible ? mic.left : parent.right
+      anchors.rightMargin: mic.visible ? 10 : 18
       height: parent.height
 
       TextInput {
@@ -120,19 +122,27 @@ Item {
         font.family: view.theme.textFontFamily
         font.pixelSize: view.theme.size.title3
         font.letterSpacing: view.theme.tracking(view.theme.textFontFamily, view.theme.size.title3)
-        onTextChanged: if (view.active && !field.setting) view.pilot.edited(text, field.pasting || field.delivered() ? "paste" : "type")
+        onTextChanged: if (view.active && field.visible && !field.setting)
+          view.pilot.edited(text, field.pasting || field.delivered() ? "paste" : "type")
         // Composition is typing. A direct input-method commit during
         // Wispr's paste window has no key or preedit.
         onPreeditTextChanged: {
-          if (!view.active || preeditText === "") return
+          if (!view.active || !field.visible || preeditText === "") return
           field.keyed = true
           if (!view.pilot.dropped) view.pilot.edited(text, "type")
         }
-        onAccepted: view.pilot.submit()
-        onActiveFocusChanged: if (!activeFocus) Qt.callLater(view.takeFocus)
+        onAccepted: if (view.active && !inputMethodComposing) view.pilot.submit(view.Window.window)
         // A paste (yours, or Wispr Flow's Ctrl+V) is not typing.
         Keys.onPressed: function(event) {
-          if (event.matches(StandardKey.Paste) || (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier))) {
+          if (event.isAutoRepeat && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+            event.accepted = true
+          } else if (view.mode === "confirm" && (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab)) {
+            if (!event.isAutoRepeat) question.chooseButton(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier))
+            event.accepted = true
+          } else if (view.mode === "confirm" && (event.key === Qt.Key_Down || event.key === Qt.Key_Up)) {
+            question.scroll(event.key === Qt.Key_Down ? 45 : -45)
+            event.accepted = true
+          } else if (event.matches(StandardKey.Paste) || (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier))) {
             field.pasting = true
             input.paste()
             field.pasting = false
@@ -153,7 +163,7 @@ Item {
         anchors.fill: parent
         verticalAlignment: Text.AlignVCenter
         visible: text !== ""
-        text: input.text === "" ? view.pilot.transcript.replace(/\s+/g, " ") : ""
+        text: input.text === "" && !view.steering ? view.pilot.transcript.replace(/\s+/g, " ") : ""
         textFormat: Text.PlainText
         elide: Text.ElideLeft
         color: view.theme.text
@@ -166,7 +176,8 @@ Item {
         verticalAlignment: Text.AlignVCenter
         visible: input.text === "" && heard.text === ""
         readonly property string voice: view.pilot.voiceState
-        text: voice === "listening" ? "Listening… or type"
+        text: view.steering ? "Type to change course"
+          : voice === "listening" ? "Listening… or type"
           : voice === "transcribing" || voice === "pasting" ? "Transcribing…"
           : voice === "failed" ? (view.pilot.error || "Type what to do")
           : "Say or type what to do"
@@ -191,6 +202,7 @@ Item {
       readonly property bool busy: voice === "transcribing" || voice === "pasting"
       color: listening ? view.theme.accentFill(micMouse.containsMouse ? "medium" : "soft")
         : micMouse.containsMouse ? view.theme.fill("strong") : "transparent"
+      visible: !view.steering
       Behavior on color { MotionColorAnimation { theme: view.theme } }
 
       Row {
@@ -241,8 +253,9 @@ Item {
 
   // A spoken answer typed by Wispr Flow while the field is not the view's.
   PilotSink {
+    id: voiceSink
     pilot: view.pilot
-    wanted: view.active && view.mode !== "field" && view.pilot.receiving
+    wanted: view.active && view.pilot.receiving
     onReleased: Qt.callLater(view.takeFocus)
   }
 
@@ -261,24 +274,44 @@ Item {
       yes = false
       armed = false
       arming.restart()
+      Qt.callLater(view.takeFocus)
+    }
+    function chooseButton(allow) {
+      yes = allow
+      buttonKeys.forceActiveFocus()
+    }
+    function scroll(by) {
+      details.contentY = Math.max(0, Math.min(details.contentHeight - details.height, details.contentY + by))
     }
     onVisibleChanged: if (visible) arm()
     readonly property var askId: ask.id
     onAskIdChanged: { arm(); details.contentY = 0 }
     Timer { id: arming; interval: 400; onTriggered: question.armed = true }
+    Item { id: buttonKeys }
 
     Keys.onPressed: function(event) {
       var key = event.key
-      if (key === Qt.Key_Down || key === Qt.Key_Up)
-        details.contentY = Math.max(0, Math.min(details.contentHeight - details.height,
-          details.contentY + (key === Qt.Key_Down ? 45 : -45)))
-      else if (key === Qt.Key_Left || key === Qt.Key_Right || key === Qt.Key_Tab || key === Qt.Key_Backtab)
-        yes = !yes
-      else if (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space) {
-        if (armed && !event.isAutoRepeat) view.pilot.reply(yes)
-      } else if (key === Qt.Key_Escape) {
-        if (view.pilot.continuous) view.pilot.endSession()
-        else view.pilot.reply(false)
+      if (!buttonKeys.activeFocus) return
+      if (key === Qt.Key_Down || key === Qt.Key_Up) scroll(key === Qt.Key_Down ? 45 : -45)
+      else if (key === Qt.Key_Left || key === Qt.Key_Right) {
+        if (!event.isAutoRepeat) yes = key === Qt.Key_Right
+      }
+      else if (key === Qt.Key_Tab || key === Qt.Key_Backtab) {
+        if (!event.isAutoRepeat) {
+          var back = key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) !== 0
+          if (yes !== back) input.forceActiveFocus()
+          else yes = !yes
+        }
+      }
+      else if (key === Qt.Key_Return || key === Qt.Key_Enter) {
+        if (armed && !event.isAutoRepeat) view.pilot.reply(yes, view.Window.window)
+      } else if (event.matches(StandardKey.Paste)) {
+        input.forceActiveFocus()
+        input.paste()
+      } else if (event.text !== "" && !/[\x00-\x1f\x7f]/.test(event.text)
+          && !(event.modifiers & (Qt.ControlModifier | Qt.MetaModifier))) {
+        input.forceActiveFocus()
+        input.insert(input.cursorPosition, event.text)
       }
       else return
       event.accepted = true
@@ -372,21 +405,26 @@ Item {
         font.family: view.theme.textFontFamily
         font.pixelSize: view.theme.size.footnote
       }
+      Item {
+        id: steeringSlot
+        Layout.fillWidth: true
+        implicitHeight: field.height
+      }
       RowLayout {
         Layout.alignment: Qt.AlignRight
         spacing: 8
         PanelButton {
           theme: view.theme
           label: "Cancel"
-          focused: !question.yes
-          onClicked: view.pilot.reply(false)
+          focused: buttonKeys.activeFocus && !question.yes
+          onClicked: view.pilot.reply(false, view.Window.window)
         }
         PanelButton {
           theme: view.theme
           primary: true
           label: question.ask.action || "Allow"
-          focused: question.yes
-          onClicked: view.pilot.reply(true)
+          focused: buttonKeys.activeFocus && question.yes
+          onClicked: view.pilot.reply(true, view.Window.window)
         }
       }
     }

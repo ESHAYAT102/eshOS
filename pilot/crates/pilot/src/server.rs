@@ -9,6 +9,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::fd::AsRawFd;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 pub fn run() -> Result<(), String> {
@@ -98,24 +99,20 @@ fn island(stream: &UnixStream) -> bool {
 }
 
 fn client(engine: &Arc<Engine>, stream: UnixStream) {
+    static WATCHERS: AtomicU64 = AtomicU64::new(1);
     let Ok(mut out) = stream.try_clone() else { return };
-    let mut watching = false;
+    let mut watcher = 0;
     for line in BufReader::new(stream).lines() {
         let Ok(line) = line else { break };
         let Ok(ask) = serde_json::from_str::<Value>(&line) else { continue };
-        if !watching && matches!(ask["op"].as_str(), Some("watch" | "answer" | "keys" | "field" | "submit" | "listen" | "dismiss" | "close" | "expand" | "focused"))
+        if watcher == 0 && matches!(ask["op"].as_str(), Some("watch" | "answer" | "keys" | "field" | "submit" | "listen" | "dismiss" | "close" | "expand" | "focused" | "edit"))
             && (ask["op"] != "watch" || !island(&out)) {
             let _ = writeln!(out, "{}", json!({"error":"Only the island can do that."}));
             break;
         }
-        if matches!(ask["op"].as_str(), Some("show" | "record_keys" | "ask"))
-            && (engine.board.get().continuous || matches!(engine.board.get().phase, Phase::Confirm | Phase::Acting | Phase::Input | Phase::Keys | Phase::Thinking)) {
-            let _ = writeln!(out, "{}", json!({"error":"Pilot is busy."}));
-            continue;
-        }
-        if ask["op"] == "watch" && !watching {
+        if ask["op"] == "watch" && watcher == 0 {
             let Ok(mut out) = out.try_clone() else { break };
-            watching = true;
+            watcher = WATCHERS.fetch_add(1, Ordering::Relaxed);
             let updates = engine.board.watch();
             std::thread::spawn(move || {
                 for line in updates {
@@ -127,16 +124,23 @@ fn client(engine: &Arc<Engine>, stream: UnixStream) {
             });
             continue;
         }
+        if ask["op"] == "edit" {
+            if let Some(open) = ask["open"].as_bool() { engine.edit(watcher, open); }
+            continue;
+        }
         if let Some(reply) = answer(engine, &ask)
-            && !watching
+            && watcher == 0
             && writeln!(out, "{reply}").is_err()
         {
             break;
         }
     }
-    if watching && engine.board.disconnected() {
-        // The island went away (a restart): nobody can see that it listens.
-        engine.stop();
+    if watcher != 0 {
+        if engine.board.disconnected() {
+            // Stop before releasing the edit gate so no action can slip through.
+            engine.stop();
+        }
+        engine.edit(watcher, false);
     }
 }
 
@@ -145,6 +149,7 @@ fn answer(engine: &Arc<Engine>, ask: &Value) -> Option<Value> {
     let result = match ask["op"].as_str()? {
         "trigger" => done(ears::trigger(engine)),
         "new-chat" => {
+            let _steering = engine.steering.lock().unwrap();
             engine.planner.drop_ahead();
             engine.history.clear().map(|_| json!("New chat started."))
         }
@@ -168,14 +173,24 @@ fn answer(engine: &Arc<Engine>, ask: &Value) -> Option<Value> {
         "answer" => done(engine.answer(ask["id"].as_u64().unwrap_or(0), ask["allow"] == true)),
         "stop" => done(engine.stop()),
         "keys" => done(keys::recorded(engine, &text("keys"))),
-        "record_keys" => keys::record(engine, text("for") == "stop").map(|_| json!("ok")),
+        "record_keys" => {
+            let _steering = engine.steering.lock().unwrap();
+            if busy(engine) { Err("Pilot is busy.".into()) }
+            else { keys::record(engine, text("for") == "stop").map(|_| json!("ok")) }
+        }
         "reload" => done(apply(engine)),
         "ask" => Planner::ask(engine, &text("text")).map(Value::from),
-        "show" => done(engine.board.update(|ui| {
-            ui.clear();
-            ui.phase = if ask["error"].is_string() { Phase::Error } else { Phase::Done };
-            (ui.answer, ui.error) = (text("text"), text("error"));
-        })),
+        "show" => {
+            let _steering = engine.steering.lock().unwrap();
+            if busy(engine) { Err("Pilot is busy.".into()) }
+            else {
+                done(engine.board.update(|ui| {
+                    ui.clear();
+                    ui.phase = if ask["error"].is_string() { Phase::Error } else { Phase::Done };
+                    (ui.answer, ui.error) = (text("text"), text("error"));
+                }))
+            }
+        }
         "do" => {
             let by = text("by");
             engine.batch(if by.is_empty() { "Agent" } else { &by }, &text("key"), &text("lines"), ask["full"] == true).map(Value::from)
@@ -197,6 +212,11 @@ fn answer(engine: &Arc<Engine>, ask: &Value) -> Option<Value> {
         Ok(value) => json!({"ok": value}),
         Err(error) => json!({"error": error}),
     })
+}
+
+fn busy(engine: &Engine) -> bool {
+    let ui = engine.board.get();
+    ui.continuous || matches!(ui.phase, Phase::Confirm | Phase::Acting | Phase::Input | Phase::Keys | Phase::Thinking)
 }
 
 fn done(_: ()) -> Result<Value, String> {

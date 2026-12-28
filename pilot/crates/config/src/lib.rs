@@ -67,7 +67,7 @@ impl Default for Config {
             dictation: String::new(),
             mic: String::new(),
             auto_submit: true,
-            silence_ms: 900,
+            silence_ms: 650,
             confirm: Confirm::Risky,
             shortcuts: vec!["SUPER + period".into(), "code:248".into()],
             stop_shortcut: "SUPER + SHIFT + period".into(),

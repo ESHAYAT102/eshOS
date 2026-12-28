@@ -2,6 +2,7 @@
 //! Nothing is ever sent that the person did not mean: each opening has its own
 //! number, and words arriving for an older or cancelled one are dropped.
 use crate::engine::Engine;
+use crate::log::Timing;
 use crate::planner::Planner;
 use crate::ui::{Phase, Ui};
 use pilot_voice::{Capture, Event, Options};
@@ -79,8 +80,13 @@ fn hears(ui: &crate::ui::Ui) -> bool {
 
 /// Opens the microphone for a task, when the session goes on and it is shut.
 pub fn ensure(engine: &Arc<Engine>) {
+    let _steering = engine.steering.lock().unwrap();
+    ensure_locked(engine);
+}
+
+pub fn ensure_locked(engine: &Arc<Engine>) {
     if engine.board.get().continuous && engine.config().voice && !engine.ears.live() {
-        listen(engine);
+        listen_locked(engine);
     }
 }
 
@@ -89,7 +95,7 @@ pub fn asking(engine: &crate::engine::Engine) {
     engine.ears.loud.store(pilot_voice::audio_playing(), Ordering::SeqCst);
     engine.ears.cancel();
     if let Some(engine) = engine.shared() {
-        listen(&engine);
+        listen_locked(&engine);
     }
 }
 
@@ -99,9 +105,10 @@ fn again(engine: &Arc<Engine>, delay: u64) {
     let engine = engine.clone();
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(delay));
+        let _steering = engine.steering.lock().unwrap();
         let ui = engine.board.get();
         if engine.ears.current(id) && ui.continuous && hears(&ui) && !engine.ears.live() {
-            listen(&engine);
+            listen_locked(&engine);
         }
     });
 }
@@ -128,7 +135,11 @@ pub fn trigger(engine: &Arc<Engine>) {
 pub fn open(engine: &Arc<Engine>) {
     let config = engine.config();
     if !engine.board.watched() || engine.desk().and_then(|d| d.unlocked()).is_err() { return; }
+    let _steering = engine.steering.lock().unwrap();
+    let current = engine.board.get();
+    if current.by.is_empty() && matches!(current.phase, Phase::Thinking | Phase::Acting | Phase::Confirm) { return; }
     engine.ears.cancel();
+    engine.planner.drop_ahead();
     engine.board.update(|ui| {
         ui.clear();
         ui.phase = Phase::Input;
@@ -143,14 +154,15 @@ pub fn open(engine: &Arc<Engine>) {
     }
     Planner::prepare(engine);
     if config.voice {
-        listen(engine);
+        listen_locked(engine);
     }
 }
 
 pub fn close(engine: &Arc<Engine>) {
+    let _steering = engine.steering.lock().unwrap();
     // Clicking away from a question is a no.
     if let Some(question) = engine.board.get().confirm {
-        engine.answer(question.id, false);
+        engine.answer_locked(question.id, false);
         return;
     }
     let ui = engine.board.get();
@@ -181,8 +193,11 @@ pub fn resume(engine: &Arc<Engine>, delay: u64) {
         std::thread::sleep(std::time::Duration::from_millis(delay));
         if !engine.ears.current(id) { return; }
         if !engine.board.watched() || engine.desk().and_then(|d| d.unlocked()).is_err() {
-            return engine.stop();
+            let _steering = engine.steering.lock().unwrap();
+            if engine.ears.current(id) { engine.stop_locked(); }
+            return;
         }
+        let _steering = engine.steering.lock().unwrap();
         // One may still be open from the task: leave it, and what it heard.
         let live = engine.ears.live();
         if engine.board.update(|ui| {
@@ -197,7 +212,7 @@ pub fn resume(engine: &Arc<Engine>, delay: u64) {
             ui.phase = Phase::Input;
             ui.compact = true;
             true
-        }) && !live { listen(&engine); }
+        }) && !live { listen_locked(&engine); }
     });
 }
 
@@ -217,10 +232,16 @@ pub fn focused(engine: &Arc<Engine>) {
 
 /// Starts the microphone. Failing only means typing instead.
 pub fn listen(engine: &Arc<Engine>) {
-    if !engine.config().enabled || !hears(&engine.board.get()) {
+    let _steering = engine.steering.lock().unwrap();
+    listen_locked(engine);
+}
+
+fn listen_locked(engine: &Arc<Engine>) {
+    if engine.editing() || !engine.config().enabled || !hears(&engine.board.get()) {
         return;
     }
     engine.ears.cancel();
+    engine.planner.drop_ahead();
     let opening = engine.ears.opening.load(Ordering::SeqCst);
     engine.ears.send.store(false, Ordering::SeqCst);
     let config = engine.config();
@@ -229,6 +250,7 @@ pub fn listen(engine: &Arc<Engine>) {
     // Heard by the pill, not the field.
     let follow_up = ui.compact || ui.phase != Phase::Input;
     let busy = ui.phase != Phase::Input;
+    let question = ui.confirm.map(|question| question.id);
     let engine = engine.clone();
     std::thread::spawn(move || {
         let failed = |why: &str| {
@@ -283,9 +305,12 @@ pub fn listen(engine: &Arc<Engine>) {
         let mut focus_asked = 0;
         // Held while Wispr Flow's words are on their way into the island.
         let mut keys = None;
+        let mut timing = None;
         let release = |keys: &mut Option<std::sync::MutexGuard<'_, ()>>| {
             if keys.is_some() {
-                engine.board.update(|ui| ui.voice_state = "off");
+                engine.board.update(|ui| {
+                    if engine.ears.current(opening) { ui.voice_state = "off"; }
+                });
                 std::thread::sleep(crate::engine::ISLAND_LETS_GO);
                 *keys = None;
             }
@@ -293,6 +318,9 @@ pub fn listen(engine: &Arc<Engine>) {
         for event in events {
             if !engine.ears.current(opening) {
                 return;
+            }
+            if matches!(event, Event::Final(_)) {
+                if let Some(timing) = &timing { Timing::mark(timing, "words"); }
             }
             if matches!(event, Event::Final(_) | Event::Nothing | Event::Error(_)) {
                 release(&mut keys);
@@ -306,6 +334,15 @@ pub fn listen(engine: &Arc<Engine>) {
             };
             match event {
                 Event::Listening => state("listening"),
+                Event::Speaking => {
+                    // Wispr cannot paste until the action releases the keyboard.
+                    // Interrupt ongoing wheel/key input as soon as speech starts.
+                    let _guard = engine.steering.lock().unwrap();
+                    let moving = engine.moving.lock().unwrap().clone();
+                    if engine.ears.current(opening) && moving.is_some_and(|c| !c.stopped()) {
+                        halt_locked(&engine);
+                    }
+                }
                 // Wispr Flow types into whatever has the keyboard. A follow-up
                 // leaves it in the person's app while it records, and the pill
                 // takes it only to receive the words.
@@ -313,35 +350,61 @@ pub fn listen(engine: &Arc<Engine>) {
                     focus_asked += 1;
                     if follow_up && focus_asked == 1 {
                         if let Some((_, capture)) = &*engine.ears.capture.lock().unwrap() {
-                            capture.focused();
+                            if engine.ears.current(opening) { capture.focused(); }
                         }
                     } else {
                         // Not while Pilot is typing: the two would mix.
                         if pastes && keys.is_none() {
-                            keys = Some(engine.keys.lock().unwrap_or_else(|p| p.into_inner()));
+                            match engine.keyboard(|| engine.ears.current(opening)) {
+                                Ok(held) => keys = Some(held),
+                                Err(_) => return,
+                            }
                         }
                         state("pasting");
                     }
                 }
                 Event::Level(level) => engine.board.level(level),
+                Event::Ended(quiet) => timing = Some(Timing::voice(&source.id, quiet)),
                 Event::Transcribing => state(if pastes { "pasting" } else { "transcribing" }),
-                Event::Likely(text) => {
+                Event::Partial(text) | Event::Likely(text) => {
                     engine.board.update(|ui| {
                         if engine.ears.current(opening) {
                             ui.transcript = text.clone();
                         }
                     });
-                    if config.auto_submit && !continuous && !is_reset(&text) {
-                        Planner::think_ahead(&engine, &text);
+                    let text = spoken(&text);
+                    let said = words(text);
+                    let stop = is_stop(&said) || closes(&said);
+                    if stop {
+                        let _guard = engine.steering.lock().unwrap();
+                        if engine.ears.current(opening) { halt_locked(&engine); }
+                        // Only a final transcript may close the island.
+                        continue;
+                    }
+                    let ui = engine.board.get();
+                    if config.auto_submit && !is_reset(text) && question.is_none() && !text.is_empty() {
+                        let steering = matches!(ui.phase, Phase::Thinking | Phase::Acting | Phase::Confirm);
+                        Planner::think_ahead(&engine, opening, text, steering);
+                    } else {
+                        engine.planner.drop_voice_ahead(opening);
                     }
                 }
-                Event::Resumed => engine.planner.drop_ahead(),
+                Event::Resumed => {
+                    engine.planner.drop_voice_ahead(opening);
+                    if let Some(t) = timing.take() { t.resumed(); }
+                }
                 Event::Final(text) => {
                     let send = config.auto_submit || engine.ears.send.load(Ordering::SeqCst);
-                    return heard(&engine, opening, &text, send, follow_up);
+                    let timing = timing.unwrap_or_else(|| {
+                        let timing = Timing::voice(&source.id, 0);
+                        timing.mark("words");
+                        timing
+                    });
+                    return heard(&engine, opening, &text, send, follow_up, question, timing);
                 }
                 Event::Nothing => {
                     engine.ears.retire(opening);
+                    engine.planner.drop_voice_ahead(opening);
                     if continuous && engine.ears.current(opening) { return again(&engine, 350); }
                     return engine.board.update(|ui| {
                         if engine.ears.current(opening) {
@@ -351,6 +414,7 @@ pub fn listen(engine: &Arc<Engine>) {
                 }
                 Event::Error(why) => {
                     engine.ears.retire(opening);
+                    engine.planner.drop_voice_ahead(opening);
                     return failed(&why);
                 }
             }
@@ -367,14 +431,6 @@ pub fn is_reset(text: &str) -> bool {
 fn addressed(text: &str) -> Option<&str> {
     let (word, tail) = text.trim().split_once(|c: char| c.is_whitespace() || ",.:!".contains(c))?;
     word.eq_ignore_ascii_case("pilot").then(|| tail.trim_start_matches(|c: char| c.is_whitespace() || ",.:!".contains(c)))
-}
-#[test]
-fn what_is_said_while_busy() {
-    assert!(is_stop(&words("Stop!")) && is_stop(&words("Cancel that.")) && !is_stop(&words("stop the music")));
-    for said in ["No, the other one.", "Actually open Firefox", "I meant the second tab"] {
-        assert!(is_correction(&words(said)), "{said}");
-    }
-    assert!(!is_correction(&words("note the time")) && !is_correction(&words("open Firefox")));
 }
 #[test]
 fn only_the_exact_words_approve() {
@@ -401,15 +457,28 @@ fn words(text: &str) -> String {
 }
 
 fn is_stop(said: &str) -> bool {
-    ["stop", "stop it", "stop that", "stop now", "cancel", "cancel that", "cancel it", "never mind", "nevermind", "abort"]
+    ["stop", "stop it", "stop that", "stop now", "cancel", "cancel that", "cancel it", "never mind", "nevermind", "abort",
+     "wait", "that's enough", "that s enough", "thats enough"]
         .contains(&said)
 }
 
-/// Words that change the task under way, rather than ask for another.
-fn is_correction(said: &str) -> bool {
-    ["no", "not that", "not this", "actually", "instead", "i meant", "i mean", "i said", "rather", "wait", "sorry", "the other"]
-        .iter()
-        .any(|cue| said.strip_prefix(cue).is_some_and(|rest| rest.is_empty() || rest.starts_with(' ')))
+fn closes(said: &str) -> bool {
+    matches!(said, "stop listening" | "close pilot" | "goodbye" | "good bye")
+}
+
+pub fn typed_stop(engine: &Arc<Engine>, text: &str) -> bool {
+    let said = words(spoken(text));
+    if closes(&said) {
+        engine.stop();
+    } else if is_stop(&said) {
+        let _guard = engine.steering.lock().unwrap();
+        halt_locked(engine);
+    } else { return false; }
+    true
+}
+
+fn spoken(text: &str) -> &str {
+    addressed(text).unwrap_or(text).trim()
 }
 
 #[derive(Debug, PartialEq)]
@@ -432,102 +501,104 @@ fn verdict(said: &str, action: &str) -> Reply {
     }
 }
 
-/// Said while it works: stop, change course, or something for later.
-fn busy(engine: &Arc<Engine>, text: &str) {
-    let said = words(text);
-    engine.board.update(|ui| ui.transcript = text.to_string());
-    if is_stop(&said) || said == "no" {
-        engine.halt_task(true);
-        return resume(engine, 400);
+#[test]
+fn a_stop_is_a_whole_utterance() {
+    for text in ["Stop!", "Pilot, stop.", "Cancel that.", "Wait.", "That’s enough!", "That's enough"] {
+        assert!(is_stop(&words(spoken(text))), "{text}");
     }
-    if is_correction(&said) {
-        let before = engine.board.get().request;
-        engine.halt_task(false);
-        let request = format!("{text}\n(This corrects what I had just asked: \"{before}\". Carry on with the correction.)");
-        let _ = Planner::run(engine, &request, None);
-        return;
+    for text in ["stop the music", "don't stop", "stop and reopen it"] {
+        assert!(!is_stop(&words(spoken(text))), "{text}");
     }
+}
+
+fn halt_locked(engine: &Arc<Engine>) {
+    if !matches!(engine.board.get().phase, Phase::Thinking | Phase::Acting | Phase::Confirm) { return; }
+    engine.replace_cancel(None);
+    engine.planner.drop_ahead();
     engine.board.update(|ui| {
-        if ui.queued.len() < 3 {
-            ui.queued.push(text.to_string());
-        }
+        ui.next_turn();
+        ui.phase = Phase::Input;
+        ui.compact = ui.continuous;
     });
-    again(engine, 80);
+    ensure_locked(engine);
 }
 
-/// Said while a question is on screen.
-fn answered(engine: &Arc<Engine>, text: &str) {
-    let Some(question) = engine.board.get().confirm else { return again(engine, 80) };
-    let said = words(text);
-    engine.board.update(|ui| ui.transcript = text.to_string());
-    if said == "stop" || said == "stop it" {
-        engine.halt_task(true);
-        return resume(engine, 400);
+fn stop_spoken_locked(engine: &Arc<Engine>, opening: u64, said: &str) -> bool {
+    if !engine.ears.current(opening) { return false; }
+    if closes(said) {
+        engine.stop_locked();
+        return true;
     }
-    match verdict(&said, &question.action) {
-        Reply::No => engine.answer(question.id, false),
-        // A video or a call could be what said it.
-        Reply::Yes if engine.ears.loud.load(Ordering::SeqCst) || pilot_voice::audio_playing() => {
-            engine.board.update(|ui| ui.transcript = "Audio is playing: click to confirm".into());
+    let ui = engine.board.get();
+    if is_stop(said) || ui.continuous && said == "no" && matches!(ui.phase, Phase::Thinking | Phase::Acting) {
+        halt_locked(engine);
+        if engine.ears.current(opening) && ui.continuous {
+            engine.board.update(|ui| ui.transcript.clear());
+            again(engine, 0);
         }
-        Reply::Yes => engine.answer(question.id, true),
-        Reply::Unclear => {}
+        return true;
     }
-    again(engine, 80);
+    false
 }
 
-fn heard(engine: &Arc<Engine>, opening: u64, text: &str, send: bool, mut follow_up: bool) {
+fn consent_words(said: &str) -> bool {
+    ["yes", "okay", "ok", "okay do it", "ok do it", "do it", "approve", "sure", "yes please"]
+        .contains(&said) || said == "confirm" || said.starts_with("confirm ") || said.starts_with("yes confirm ")
+}
+
+fn heard(engine: &Arc<Engine>, opening: u64, text: &str, send: bool, follow_up: bool, question_id: Option<u64>, timing: Timing) {
+    let steering = engine.steering.lock().unwrap();
     engine.ears.retire(opening);
     if !engine.ears.current(opening) { return; }
-    // The name is not needed, and is not part of the request when said.
-    let text = addressed(text).unwrap_or(text).trim();
-    if phrase(text).eq_ignore_ascii_case("stop listening") { return engine.stop(); }
-    let ui = engine.board.get();
-    if ui.continuous && !phrase(text).is_empty() {
-        match ui.phase {
-            Phase::Thinking | Phase::Acting => return busy(engine, text),
-            Phase::Confirm => return answered(engine, text),
-            // Spoken while the last answer was still up.
-            Phase::Done | Phase::Error => {
-                follow_up = true;
-                engine.board.update(|ui| {
-                    ui.next_turn();
-                    ui.phase = Phase::Input;
-                    ui.compact = true;
-                });
-            }
-            _ => {}
-        }
+    let text = spoken(text);
+    let said = words(text);
+    if stop_spoken_locked(engine, opening, &said) {
+        timing.finish(true);
+        return;
     }
-    if ui.continuous && (phrase(text).is_empty() && ui.phase != Phase::Input) {
+    let ui = engine.board.get();
+    if let Some(question) = ui.confirm.filter(|q| Some(q.id) == question_id) {
+        let answer = verdict(&said, &question.action);
+        match answer {
+            Reply::No => engine.answer_locked(question.id, false),
+            Reply::Yes if engine.ears.loud.load(Ordering::SeqCst) || pilot_voice::audio_playing() => {
+                engine.board.update(|ui| ui.transcript = "Audio is playing: click to confirm".into());
+            }
+            Reply::Yes => engine.answer_locked(question.id, true),
+            Reply::Unclear => {}
+        }
+        if answer != Reply::Unclear || consent_words(&said) {
+            engine.planner.drop_voice_ahead(opening);
+            timing.finish(true);
+            return again(engine, 80);
+        }
+    } else if question_id.is_some() && (consent_words(&said) || verdict(&said, "") == Reply::No) {
         return again(engine, 80);
     }
-    // Nothing is under way to stop.
-    if follow_up && (phrase(text).is_empty() || is_stop(&words(text))) {
-        return resume(engine, 80);
+    if phrase(text).is_empty() {
+        engine.planner.drop_voice_ahead(opening);
+        return again(engine, 80);
     }
-    // Decided while the state is locked, so a click or key at this very moment wins.
-    let go = engine.board.update(|ui| {
-        if ui.phase != Phase::Input || !engine.ears.current(opening) {
-            return false;
-        }
+    if ui.phase != Phase::Input && !ui.continuous { return; }
+    engine.board.update(|ui| {
         ui.listening = false;
         ui.voice_state = "off";
-        if !send { ui.compact = false; }
+        if ui.phase == Phase::Input && !send { ui.compact = false; }
         ui.transcript = text.to_string();
-        if send && !text.is_empty() {
-            return true;
-        }
-        false
     });
-    if go {
-        let _ = Planner::run(engine, text, Some(opening));
+    if send || ui.continuous && follow_up {
+        drop(steering);
+        Planner::submit(engine, text, Some(opening), timing);
+    } else {
+        engine.planner.drop_voice_ahead(opening);
+        timing.finish(true);
     }
 }
 
 /// The field changed. Typing or clicking ends listening for good; a paste may
 /// be Wispr Flow delivering what was said.
 pub fn field(engine: &Arc<Engine>, text: &str, how: &str) {
+    let _steering = engine.steering.lock().unwrap();
     if how == "paste" && engine.board.get().voice_state == "pasting" {
         if let Some((_, capture)) = &*engine.ears.capture.lock().unwrap() {
             capture.field(text);
@@ -535,32 +606,22 @@ pub fn field(engine: &Arc<Engine>, text: &str, how: &str) {
         return;
     }
     if engine.board.get().phase == Phase::Input {
-        engine.board.update(|ui| {
-            engine.ears.opening.fetch_add(1, Ordering::SeqCst);
-            silent(ui);
-        });
         engine.ears.cancel();
+        engine.board.update(silent);
         engine.planner.drop_ahead();
     }
 }
 
 pub fn submit(engine: &Arc<Engine>, text: &str) {
-    if engine.board.get().phase != Phase::Input {
-        return;
-    }
     // Enter before any words are shown means "I am done talking".
     if text.trim().is_empty() {
+        let _steering = engine.steering.lock().unwrap();
+        if engine.board.get().phase != Phase::Input { return; }
         if let Some((_, capture)) = &*engine.ears.capture.lock().unwrap() {
             engine.ears.send.store(true, Ordering::SeqCst);
             capture.finish();
         }
         return;
     }
-    engine.ears.cancel();
-    let opening = engine.ears.opening.load(Ordering::SeqCst);
-    let text = text.trim().to_string();
-    let engine = engine.clone();
-    std::thread::spawn(move || {
-        let _ = Planner::run(&engine, &text, Some(opening));
-    });
+    Planner::submit(engine, text, None, Timing::typed());
 }

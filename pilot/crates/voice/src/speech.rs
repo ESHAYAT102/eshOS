@@ -12,6 +12,10 @@ const HOP: usize = 160;
 const PITCH: usize = 160;
 /// How far back the quietest moment is looked for: 3 s, in steps of 100 ms.
 const FLOOR_STEPS: usize = 30;
+/// Never end on a short gap between syllables, even with a very low setting.
+const MIN_QUIET_MS: u64 = 650;
+const PAUSE_MARGIN_MS: u64 = 250;
+const MAX_EXTRA_MS: u64 = 400;
 
 /// What the newest sound changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,8 +40,10 @@ pub struct Detector {
     loud_run: u32,
     voiced_total: u32,
     started: Option<u64>,
+    whispering: bool,
     last: u64,
     last_voiced: u64,
+    longest_pause_ms: u64,
     db: f32,
 }
 
@@ -56,8 +62,10 @@ impl Default for Detector {
             loud_run: 0,
             voiced_total: 0,
             started: None,
+            whispering: false,
             last: 0,
             last_voiced: 0,
+            longest_pause_ms: 0,
             db: -90.0,
         }
     }
@@ -133,16 +141,23 @@ impl Detector {
         // One voiced frame can be chance; three of the last six are a voice.
         let voice = voiced && newest(6, |r| r.0) >= 3;
         if voice {
+            if self.started.is_some() {
+                let pause_ms = (self.frames - self.last) * 10;
+                self.longest_pause_ms = self.longest_pause_ms.max(pause_ms);
+            }
             self.last = self.frames;
             self.last_voiced = self.frames;
-        } else if self.loud_run >= 5 && self.frames - self.last_voiced < 30 {
-            // The "s" that ends a word has no pitch.
+            self.whispering = false;
+        } else if self.loud_run >= 5 && (self.whispering || self.frames - self.last_voiced < 30) {
+            // Whispers and the "s" that ends a word have no pitch.
             self.last = self.frames;
         }
         if self.started.is_none() {
             // Speech without much pitch, such as a whisper, is steadier than typing.
+            let pitched = newest(25, |r| r.0) >= 8;
             let whispered = !self.strict && newest(40, |r| r.1) >= 32;
-            if newest(25, |r| r.0) >= 8 || whispered {
+            if pitched || whispered {
+                self.whispering = whispered && !pitched;
                 self.started = Some(self.frames.saturating_sub(if whispered { 40 } else { 25 }));
                 self.last = self.frames;
                 self.last_voiced = self.frames;
@@ -190,6 +205,15 @@ impl Detector {
         (self.frames - self.last) * 10
     }
 
+    /// Give a speaker who already paused mid-request room for another such
+    /// pause. At the deadline also give newly voiced frames time to confirm.
+    pub(crate) fn at_end(&self, silence_ms: u64) -> bool {
+        let base = silence_ms.max(MIN_QUIET_MS);
+        let deadline = base.max((self.longest_pause_ms + PAUSE_MARGIN_MS).min(base.saturating_add(MAX_EXTRA_MS)));
+        let quiet = self.quiet_ms();
+        quiet >= deadline && (quiet >= deadline.saturating_add(60) || !self.recent.iter().rev().take(3).any(|r| r.0))
+    }
+
     /// Whether anything at all was above the room's noise, for a person who
     /// says by hand that they are done.
     pub fn anything(&self) -> bool {
@@ -199,12 +223,41 @@ impl Detector {
     /// What was taken for speech was none: wait for it again.
     pub fn reset(&mut self) {
         self.started = None;
+        self.whispering = false;
         self.voiced_total = 0;
+        self.longest_pause_ms = 0;
         self.recent.clear();
     }
 
     /// Loudness for the meter, 0..1.
     pub fn level(&self) -> f32 {
         ((self.db - self.floor().max(-60.0) - 3.0) / 32.0).clamp(0.0, 1.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn observed_pauses_extend_the_deadline_and_reset_for_a_new_request() {
+        let mut d = Detector { frames: 91, last: 20, longest_pause_ms: 680, ..Detector::default() };
+        assert!(!d.at_end(700));
+        d.frames = 113;
+        assert!(d.at_end(700));
+        d.reset();
+        assert!(d.at_end(700));
+        assert!(!d.at_end(1000));
+    }
+
+    #[test]
+    fn waits_for_a_possible_resumption_but_not_a_run_of_stray_frames() {
+        let mut d = Detector { frames: 65, ..Detector::default() };
+        assert!(!d.at_end(900));
+        assert!(d.at_end(100));
+        d.recent.push_back((true, false));
+        assert!(!d.at_end(100));
+        d.frames = 71;
+        assert!(d.at_end(100));
     }
 }

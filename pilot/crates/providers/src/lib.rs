@@ -46,7 +46,8 @@ pub struct Options {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
-    Delta(String),
+    /// Timestamp before buffering: a speculative reply can wait for final speech.
+    Delta(String, std::time::Instant),
     Done { input_tokens: u64, output_tokens: u64 },
     Error(String),
 }

@@ -35,7 +35,6 @@ Addon {
   property string transcript: ""
   property string step: ""
   property string request: ""
-  property var queued: []
   property string answer: ""
   property string error: ""
   property var confirm: null
@@ -56,6 +55,68 @@ Addon {
   property bool opening: false
   // The long answer was asked for from the pill.
   property bool reading: false
+  // The person opened the field over a running task.
+  property bool steeringOpen: false
+  property bool editing: false
+  property bool editRequested: false
+  property bool openingEdit: false
+  property var keyboardWindow: null
+  readonly property bool keyboardActive: !!keyboardWindow && keyboardWindow.active
+  property var afterHandoff: null
+  property bool showAfterHandoff: false
+
+  function openSteering() {
+    if (stopping || editRequested || editing || afterHandoff || host.view !== "rest") return
+    keyboardWindow = host.pilotKeyboardWindow()
+    if (!keyboardWindow) return
+    openingEdit = true
+    editRequested = true
+    editTimeout.restart()
+    send({ op: "edit", open: true })
+  }
+  Timer {
+    id: editTimeout
+    interval: 2000
+    onTriggered: {
+      pilotAddon.openingEdit = false
+      pilotAddon.finishHandoff()
+      if (pilotAddon.waiting && pilotAddon.host.view === "rest") pilotAddon.show()
+    }
+  }
+
+  // Hold the daemon's edit gate until the compositor returns the keyboard.
+  // A submitted correction must cancel the old task before releasing that gate.
+  function handoff(window, action) {
+    if (!open || afterHandoff) return
+    keyboardWindow = window
+    afterHandoff = action
+    handoffTimeout.restart()
+    closeQuietly()
+    Qt.callLater(finishHandoff)
+  }
+  function finishHandoff() {
+    if (keyboardActive || open || openingEdit) return
+    var action = afterHandoff
+    afterHandoff = null
+    handoffTimeout.stop()
+    if (action && host.view === "rest") action()
+    if (editRequested) {
+      editRequested = false
+      send({ op: "edit", open: false })
+    }
+    keyboardWindow = null
+    if (showAfterHandoff && waiting && host.view === "rest") show()
+    showAfterHandoff = false
+  }
+  onKeyboardActiveChanged: if (!keyboardActive) Qt.callLater(finishHandoff)
+  Timer {
+    id: handoffTimeout
+    interval: 1500
+    onTriggered: {
+      pilotAddon.afterHandoff = null
+      pilotAddon.finishHandoff()
+    }
+  }
 
   readonly property string mode: !link.connected ? "offline"
     : phase === "confirm" && confirm ? "confirm"
@@ -74,6 +135,7 @@ Addon {
   // The person typed, pasted or clicked in the field.
   function edited(text, how) {
     draft = text
+    if (working || waiting) return
     if (how !== "paste") {
       dropped = true
       transcript = ""
@@ -81,17 +143,25 @@ Addon {
     send({ op: "field", text: text, how: how })
   }
 
-  function submit() {
-    var text = draft !== "" ? draft : transcript
-    send({ op: "submit", text: text })
-    // With words to go on, the keyboard is handed back at once: what Pilot
-    // types next must not land in this field.
-    if (text.trim() === "") return
-    sent.restart()
-    step = ""
-    by = ""
-    phase = "thinking"
-    closeQuietly()
+  function submit(window) {
+    var steering = working || waiting
+    var questionId = waiting ? confirm.id : -1
+    var text = steering || draft !== "" ? draft : transcript
+    if (text.trim() === "") {
+      if (!steering) send({ op: "submit", text: text })
+      return
+    }
+    handoff(window, function() {
+      if (questionId !== -1 && (!waiting || confirm.id !== questionId)) return
+      if (steering ? !(working || waiting) : phase !== "input") return
+      if (!steering) {
+        sent.restart()
+        step = ""
+        by = ""
+        phase = "thinking"
+      }
+      send({ op: "submit", text: text })
+    })
   }
   // A state sent before the daemon read the request must not reopen the field.
   Timer { id: sent; interval: 500 }
@@ -103,17 +173,20 @@ Addon {
   }
 
   property int answeredId: -1
-  function reply(allow) {
+  function reply(allow, window) {
     if (!confirm || confirm.id === answeredId) return
-    answeredId = confirm.id
-    send({ op: "answer", id: confirm.id, allow: allow })
-    closeQuietly()
+    var id = confirm.id
+    handoff(window, function() {
+      if (!confirm || confirm.id !== id) return
+      answeredId = id
+      send({ op: "answer", id: id, allow: allow })
+    })
   }
 
   // ---------- Keys and clicks ----------
 
   function trigger() {
-    if (host.view === "polkit") return
+    if (host.view === "polkit" || afterHandoff) return
     if (!link.connected) {
       if (open) { closeQuietly(); return }
       wantTrigger = true
@@ -210,20 +283,31 @@ Addon {
   Connections {
     target: pilotAddon.host
     function onViewChanged() {
+      if (pilotAddon.host.view !== "rest") {
+        pilotAddon.afterHandoff = null
+        if (pilotAddon.openingEdit) {
+          pilotAddon.openingEdit = false
+          editTimeout.stop()
+          Qt.callLater(pilotAddon.finishHandoff)
+        }
+      }
       if (pilotAddon.host.view === "pilot") {
         pilotAddon.shownMode = pilotAddon.mode
         pilotAddon.wasOpen = true
         return
       }
       if (!pilotAddon.wasOpen) return
+      var steering = pilotAddon.steeringOpen
+      pilotAddon.steeringOpen = false
       pilotAddon.wasOpen = false
       pilotAddon.reading = false
       pilotAddon.wantTrigger = false
+      if (steering) Qt.callLater(pilotAddon.finishHandoff)
       if (pilotAddon.quiet) return
       var to = pilotAddon.host.view
       var mode = pilotAddon.shownMode
       pilotAddon.opening = false
-      if (mode === "field") pilotAddon.send({ op: "close" })
+      if (mode === "field" && !steering) pilotAddon.send({ op: "close" })
       else if (mode === "keys") pilotAddon.send({ op: "keys", keys: "" })
       else if (mode === "answer" && !pilotAddon.continuous) pilotAddon.send({ op: "dismiss" })
       // A question another view covers (a password prompt) stays asked, and
@@ -257,6 +341,7 @@ Addon {
     var nextCompact = next === "input" && s.compact === true
     var nextContinuous = s.continuous === true
     var ended = wasContinuous && !nextContinuous
+    editing = s.editing === true
     if (ended || next === "thinking" || next === "acting" || next === "confirm") kept = ""
     if (sent.running && next === "input" && !nextCompact && nextContinuous === wasContinuous) return
     if (next !== "input") sent.stop()
@@ -274,13 +359,24 @@ Addon {
     transcript = dropped ? "" : String(s.transcript || "")
     step = String(s.step || "")
     request = String(s.request || "")
-    queued = s.queued || []
     answer = String(s.answer || "")
     error = String(s.error || "")
     confirm = s.confirm || null
     if (!confirm) answeredId = -1
     target = s.target || null
     phase = next
+    if (openingEdit && editing) {
+      openingEdit = false
+      editTimeout.stop()
+      if ((working || waiting) && host.view === "rest" && !stopping) {
+        steeringOpen = true
+        openField()
+      } else {
+        Qt.callLater(finishHandoff)
+      }
+    } else if (steeringOpen && !editing) {
+      closeQuietly()
+    }
     if (continuous && (next === "done" || next === "error") && (next !== was || answer + error !== said)) keep()
 
     // Listening is over and nothing was sent by itself: what was heard is
@@ -311,7 +407,7 @@ Addon {
       if (!opening) closeQuietly()
     } else if (next === "thinking" || next === "acting") {
       showing = false
-      closeQuietly()
+      if (!steeringOpen) closeQuietly()
     } else if (next === "done" || next === "error") {
       if (!opening) {
         closeQuietly()
@@ -323,7 +419,12 @@ Addon {
   function show() {
     reading = false
     covered = host.view === "polkit"
-    if (!covered) host.view = "pilot"
+    if (openingEdit) return
+    if (afterHandoff) {
+      showAfterHandoff = true
+      return
+    }
+    if (!covered && !open) openField()
   }
 
   // ---------- The result on the pill ----------
@@ -396,7 +497,9 @@ Addon {
   // not there to take them: the island holds the keyboard for that moment (see
   // PilotSink).
   readonly property bool receiving: voiceState === "pasting" && !(phase === "input" && !compact)
+    && (host.view === "pilot" || host.view === "rest")
   readonly property string hearing: voiceState === "failed" ? "Can’t listen: " + transcript
+    : voiceState === "listening" && transcript.trim() !== "" ? transcript.replace(/\s+/g, " ").trim()
     : voiceState === "pasting" || voiceState === "transcribing" ? "Transcribing…"
     : voiceState === "listening" ? "Listening… say “stop”" : "Starting the microphone…"
   readonly property bool pillCanStop: working || continuous
@@ -408,13 +511,13 @@ Addon {
   pillWidth: compact ? (kept === "" ? 248 : Math.max(248, keptMeasure.contentWidth + 60)) : working ? (continuous ? 360 : 320) : waiting ? 280
     : Math.max(200, messageWidth + (pillCanStop ? 92 : 76))
   pillHeight: compact ? (kept === "" ? restHeight : restHeight + Math.min(replyHeight, keptMeasure.implicitHeight) + 14)
-    : working && continuous ? restHeight + (queued.length > 0 ? 38 : 20)
+    : working && continuous ? restHeight + 20
     : working || waiting ? restHeight : Math.max(restHeight, Math.min(replyHeight, messageHeight) + 26)
   pillRadius: pillHeight > restHeight ? 24 : 0
   function pillClicked() {
     if (compact) { send({ op: "expand" }); return }
-    if (working) return
-    if (waiting) { host.view = "pilot"; return }
+    if (working) { openSteering(); return }
+    if (waiting) { show(); return }
     showing = false
     if (more) {
       reading = true
@@ -477,6 +580,15 @@ Addon {
     }
   }
   function lost() {
+    editTimeout.stop()
+    handoffTimeout.stop()
+    afterHandoff = null
+    showAfterHandoff = false
+    openingEdit = false
+    editRequested = false
+    editing = false
+    keyboardWindow = null
+    if (steeringOpen) closeQuietly()
     phase = "idle"
     kept = ""
     continuous = false

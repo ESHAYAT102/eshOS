@@ -36,6 +36,7 @@ Pilot works this computer's screen for you and your agents.
   eshos-pilot connect AGENT|all | disconnect AGENT
   eshos-pilot keys [add|stop|remove KEYS|reset]
   eshos-pilot bench [screen|agents] [RUNS]
+  eshos-pilot timings [COUNT]       stage times for the last 20 requests by default
   eshos-pilot mcp                   the MCP server, for any agent
   eshos-pilot daemon
 
@@ -132,6 +133,7 @@ fn run(args: &[String]) -> Result<String, String> {
         "keys" => shortcuts(rest),
         "bindings" => Ok(keys::bindings(pilot_config::load())),
         "bench" => bench::run(rest),
+        "timings" => Ok(log::timings(rest.first().and_then(|n| n.parse().ok()).unwrap_or(20))),
         "help" | "--help" | "-h" => Ok(format!("{HELP}{}", pilot_act::GRAMMAR)),
         "--version" => Ok(format!("eshos-pilot {}", env!("CARGO_PKG_VERSION"))),
         other => Err(format!("No command called {other}. See eshos-pilot help.")),

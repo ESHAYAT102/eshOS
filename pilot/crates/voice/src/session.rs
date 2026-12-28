@@ -1,7 +1,7 @@
 //! One capture, from the key press to the words.
 use crate::mic::Mic;
-use crate::speech::{Detector, Heard, RATE};
-use crate::voxtype::Transcription;
+use crate::speech::{Detector, RATE};
+use crate::voxtype::{LocalPreview, Transcription};
 use crate::wispr::{self, Dictation};
 use crate::{Event, Msg, Options, Out};
 use std::sync::Mutex;
@@ -10,11 +10,14 @@ use std::time::{Duration, Instant};
 
 /// Nobody said anything for this long: give up.
 const NO_SPEECH_MS: u64 = 8_000;
-/// A pause this long is probably the end.
+/// Only a preview of the current pause is useful to the speculative planner.
 const LIKELY_MS: u64 = 280;
-/// The whole request is read from here on, so that it is ready when the pause is long enough.
-const READ_MS: u64 = 150;
-/// Between two looks at the words so far.
+const PREVIEW_PAUSE_MS: u64 = 150;
+const FIRST_PREVIEW: usize = RATE * 9 / 10;
+const PREVIEW_GROWTH: usize = RATE * 3 / 4;
+const MAX_PREVIEW: usize = RATE * 12;
+const MAX_PREVIEWS: u64 = 4;
+const PREVIEW_TIMEOUT: Duration = Duration::from_secs(3);
 /// A request is a sentence, not a lecture.
 const LONGEST: usize = RATE * 120;
 const PLAYBACK_CHECK: Duration = Duration::from_millis(150);
@@ -31,6 +34,13 @@ static TURN: Mutex<()> = Mutex::new(());
 enum Engine {
     Voxtype,
     Wispr(Dictation),
+}
+
+struct Preview {
+    _reading: Transcription,
+    launched: Instant,
+    last_speech: usize,
+    in_pause: bool,
 }
 
 pub fn spawn(source: &str, opts: Options, continuous: bool, guard: bool, to: Sender<Msg>, inbox: Receiver<Msg>, out: Out) -> Result<(), String> {
@@ -74,6 +84,10 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
         return Ok(None);
     }
     let mic = Mic::open(&opts.mic, to.clone())?;
+    let local = if source == "voxtype" { LocalPreview::detect() } else { None };
+    if out.cancelled() {
+        return Ok(None);
+    }
     let mut engine = match source {
         "voxtype" => Engine::Voxtype,
         "wispr" => Engine::Wispr(Dictation::start()?),
@@ -85,12 +99,13 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
     let mut discarded = 0;
     let mut listening = false;
     let mut levelled = 0;
-    // VoxType: the reading under way, and whether it reads the whole request.
-    let mut passes = 0;
-    // It is only held to end it.
-    let mut pass: Option<(Box<dyn std::any::Any>, bool)> = None;
-    // The whole request, read during the pause.
-    let mut whole: Option<String> = None;
+    let mut previews = 0;
+    let mut preview: Option<Preview> = None;
+    let mut reading: Option<(Transcription, usize, u64)> = None;
+    let mut final_pass = MAX_PREVIEWS;
+    let mut previewed_speech = 0;
+    let mut partial = String::new();
+    let mut pause_words = None;
     let mut likely = false;
     let mut looked = Instant::now();
     let mut by_hand = false;
@@ -123,7 +138,19 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                     }
                 }
                 sound.extend_from_slice(&chunk);
-                if detector.push(&chunk) == Heard::Started {
+                let starting = continuous && detector.started().is_none();
+                detector.push(&chunk);
+                if starting && detector.started().is_some() {
+                    out.send(Event::Speaking);
+                }
+                // A correction can start while the local decoder is still busy.
+                // Keep the original audio and read the extended sentence again.
+                if reading.as_ref().is_some_and(|(_, last, _)| detector.last_speech() > *last) {
+                    reading = None;
+                    likely = false;
+                    pause_words = None;
+                    out.send(Event::Resumed);
+                    out.send(Event::Listening);
                 }
                 if continuous && detector.started().is_none() && sound.len() > RATE * 2 {
                     // Keep enough preroll for the detector's earliest start.
@@ -136,14 +163,21 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                     out.send(Event::Level(detector.level()));
                 }
             }
-            Ok(Msg::Words { pass: n, result }) if n == passes => {
-                let Some((_, all)) = pass.take() else { continue };
-                match result {
-                    Ok(words) if all => whole = Some(words),
-                    Ok(_) => {}
-                    // A look at the words so far may fail; the whole request may not.
-                    Err(e) if all => return Err(e),
-                    Err(_) => {}
+            Ok(Msg::Words { pass, result }) if reading.as_ref().is_some_and(|r| r.2 == pass) => {
+                return result.map(|w| Some(said(w)));
+            }
+            Ok(Msg::Words { pass, result }) if pass == previews => {
+                if let Some(read) = preview.take()
+                    && let Ok(words) = result
+                    && !words.is_empty()
+                {
+                    if words != partial {
+                        out.send(Event::Partial(words.clone()));
+                        partial = words;
+                    }
+                    if read.in_pause && read.last_speech == detector.last_speech() {
+                        pause_words = Some(read.last_speech);
+                    }
                 }
             }
             // Wispr Flow was stopped with its own shortcut and has pasted already.
@@ -153,6 +187,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                     && !text.trim().is_empty()
                 {
                     d.delivered();
+                    out.send(Event::Ended(detector.quiet_ms()));
                     return Ok(Some(said(crate::clean(&text))));
                 }
             }
@@ -190,11 +225,15 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                 // Never say it listens when nothing answers.
                 Engine::Wispr(_) if wispr::dictating().is_none() => return Err("Wispr Flow stopped answering".into()),
                 Engine::Wispr(_) if continuous && wispr::dictating() != Some(true) => return Ok(Some(Event::Nothing)),
-                Engine::Wispr(_) if wispr::dictating() == Some(false) => return collect(engine, mic, inbox, out, true, continuous),
+                Engine::Wispr(_) if wispr::dictating() == Some(false) => {
+                    out.send(Event::Ended(detector.quiet_ms()));
+                    return collect(engine, mic, inbox, out, true, continuous);
+                }
                 _ => {}
             }
         }
 
+        if reading.is_some() { continue; }
         let started = detector.started();
         if by_hand && !detector.anything() {
             return Ok(Some(Event::Nothing));
@@ -214,23 +253,35 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
         let quiet = detector.quiet_ms();
         let from = started.unwrap_or(discarded).saturating_sub(discarded);
         let samples = if continuous { sound.len().saturating_sub(from) } else { sound.len() };
-        let over = by_hand || (opts.auto_stop && quiet >= opts.silence_ms) || samples >= LONGEST;
+        let over = by_hand || (opts.auto_stop && detector.at_end(opts.silence_ms)) || samples >= LONGEST;
         if over && loud() {
             return Ok(Some(Event::Nothing));
         }
         // A bit of the video taken for speech would end the turn with nothing
         // said, and the person's next words would be lost while it is read.
-        if over && !by_hand && continuous && opts.mic == crate::echo::NODE {
-            let ago = sound.len().saturating_sub(from) * 1000 / RATE + 1000;
-            if Instant::now().checked_sub(Duration::from_millis(ago as u64)).is_some_and(|since| !crate::echo::vouched(since)) {
-                detector.reset();
-                waiting_since = sound.len();
-                continue;
+        let speaker_echo = || {
+            if !continuous || opts.mic != crate::echo::NODE {
+                return false;
             }
+            let ago = sound.len().saturating_sub(from) * 1000 / RATE + 1000;
+            Instant::now().checked_sub(Duration::from_millis(ago as u64)).is_some_and(|since| !crate::echo::vouched(since))
+        };
+        if over && !by_hand && speaker_echo() {
+            detector.reset();
+            waiting_since = sound.len();
+            preview = None;
+            pause_words = None;
+            partial.clear();
+            if likely {
+                likely = false;
+                out.send(Event::Resumed);
+            }
+            continue;
         }
 
-        if matches!(engine, Engine::Wispr(_)) {
-            if over {
+        if over {
+            out.send(Event::Ended(quiet));
+            if matches!(engine, Engine::Wispr(_)) {
                 if continuous {
                     if !wait_for_focus(inbox, out, true, guard) {
                         if out.cancelled() || loud() {
@@ -244,60 +295,55 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                 }
                 return collect(engine, mic, inbox, out, false, continuous);
             }
-            continue;
+            // The last sounds may be unvoiced or too soft for the detector.
+            // Only the final pass gets every captured sample, including the tail.
+            if continuous && local.is_some() && !by_hand && samples < LONGEST {
+                preview = None;
+                final_pass += 1;
+                out.send(Event::Transcribing);
+                let decoder = Transcription::start(final_pass, &sound[from..], to.clone(), None);
+                reading = Some((decoder, detector.last_speech(), final_pass));
+                continue;
+            }
+            drop(mic);
+            drop(preview);
+            out.send(Event::Transcribing);
+            let pass = final_pass + 1;
+            let start = if continuous { from } else { 0 };
+            let _reading = Transcription::start(pass, &sound[start..], to, None);
+            return finish_reading(inbox, pass);
         }
 
-        // Speech after the pause makes what was read during it only a part.
-        if quiet < READ_MS && !by_hand {
-            // What it reads is now only the words so far.
-            if let Some(p) = &mut pass {
-                p.1 = false;
-            }
-            whole = None;
+        let Some(local) = &local else { continue };
+        let last_speech = detector.last_speech();
+        if pause_words != Some(last_speech) {
+            pause_words = None;
             if likely {
                 likely = false;
                 out.send(Event::Resumed);
             }
+        } else if !likely && quiet >= LIKELY_MS {
+            likely = true;
+            out.send(Event::Likely(partial.clone()));
         }
-        let mut read = |pass: &mut Option<(Box<dyn std::any::Any>, bool)>| {
-            // Letting go of the last reading first ends it.
-            *pass = None;
-            passes += 1;
-            let end = if started.is_some() {
-                (detector.last_speech() + RATE * 3 / 10).saturating_sub(discarded).min(sound.len())
-            } else {
-                sound.len()
-            };
-            let part = &sound[from.min(end)..end];
-            *pass = Some((Box::new(Transcription::start(passes, part, to.clone())), true));
-        };
-        // It reads during the pause, so that a noise with no words in it leaves
-        // Pilot listening.
-        if let Some(words) = &whole {
-            if words.is_empty() && !by_hand {
-                if quiet < opts.silence_ms {
-                    continue;
-                }
-                // A cough, not a request. Go on listening.
-                whole = None;
-                waiting_since = sound.len();
-                detector.reset();
-            } else if over {
-                return Ok(Some(said(words.clone())));
-            } else if !likely && quiet >= LIKELY_MS {
-                likely = true;
-                out.send(Event::Likely(words.clone()));
-            }
-        } else if over || quiet >= READ_MS {
-            if !pass.as_ref().is_some_and(|p| p.1) {
-                read(&mut pass);
-            }
-            if over {
-                // Nothing more is listened to; only the words are awaited.
-                drop(mic);
-                out.send(Event::Transcribing);
-                return finish_reading(inbox, passes);
-            }
+        if preview.as_ref().is_some_and(|p| p.launched.elapsed() >= PREVIEW_TIMEOUT) {
+            preview = None;
+        }
+        let length = sound.len().saturating_sub(from);
+        if preview.is_none()
+            && previews < MAX_PREVIEWS
+            && (FIRST_PREVIEW..=MAX_PREVIEW).contains(&length)
+            && last_speech.saturating_sub(previewed_speech.max(discarded + from)) >= PREVIEW_GROWTH
+            && !speaker_echo()
+        {
+            previews += 1;
+            previewed_speech = last_speech;
+            preview = Some(Preview {
+                launched: Instant::now(),
+                _reading: Transcription::start(previews, &sound[from..], to.clone(), Some(local)),
+                last_speech,
+                in_pause: quiet >= PREVIEW_PAUSE_MS,
+            });
         }
     }
 }

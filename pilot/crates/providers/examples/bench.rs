@@ -183,9 +183,9 @@ fn turn(task: &mut Task, text: &str, from: Instant) -> Result<Turn, String> {
     let mut t = Turn::default();
     loop {
         match rx.recv_timeout(Duration::from_secs(90)).map_err(|_| "no answer in 90 s".to_string())? {
-            Event::Delta(d) => {
+            Event::Delta(d, at) => {
                 if t.reply.is_empty() {
-                    t.delta = ms(from);
+                    t.delta = at.duration_since(from).as_secs_f64() * 1000.0;
                 }
                 t.reply.push_str(&d);
                 if t.line == 0.0 && t.reply.trim_start().contains('\n') {

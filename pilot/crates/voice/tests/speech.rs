@@ -105,6 +105,17 @@ fn speaking_at_once_and_pausing_shortly_is_one_request() {
 }
 
 #[test]
+fn a_long_whisper_does_not_end_after_its_first_syllables() {
+    let mut n = Noise(47);
+    let mut s = vec![0; RATE / 2];
+    s.extend(sound(2200, |t| if t % 0.20 < 0.17 { n.next() * 0.015 } else { 0.0 }));
+    s.extend(vec![0; RATE * 2]);
+    let (start, end) = times(&s, 900);
+    assert!(start.unwrap() < 1000);
+    assert!((3400..3800).contains(&end.unwrap()), "{end:?}");
+}
+
+#[test]
 fn a_recorded_sentence() {
     // "Close this window.", 1.4 s, spoken by a computer voice.
     let clip = include_bytes!("close.wav");

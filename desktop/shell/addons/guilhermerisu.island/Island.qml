@@ -31,6 +31,10 @@ Item {
   readonly property real caelestiaPillInset: 0
   // caelestia: each screen's island shape, for lockGeometry().
   property var caelestiaIslands: ({})
+  function pilotKeyboardWindow() {
+    var island = caelestiaIslands[outputName]
+    return island ? island.Window.window : null
+  }
 
   // Pilot's stop button takes precedence. The other resting pills are a
   // screen recording, an ongoing addon, downloads or updates, then media.

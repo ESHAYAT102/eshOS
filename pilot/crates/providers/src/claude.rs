@@ -396,7 +396,7 @@ mod tests {
         state.take(Line::Delta("old".into()));
         state.take(Line::Failed("aborted".into()));
         state.take(Line::Delta("new".into()));
-        assert_eq!(rx.try_recv().unwrap(), Event::Delta("new".into()));
+        assert!(matches!(rx.try_recv().unwrap(), Event::Delta(s, _) if s == "new"));
         assert!(rx.try_recv().is_err());
     }
 }

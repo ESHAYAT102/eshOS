@@ -3,8 +3,8 @@
 //!
 //!   cargo test -p pilot-voice --test lab -- --ignored --test-threads=1 NAME
 //!
-//! voxtype_*: VoxType and a daemon of its own, on a PipeWire of its own whose default
-//!   source is the monitor of a null sink called labmic.
+//! voxtype_*: file clips need only a local VoxType model; the labmic tests
+//!   need a daemon and PipeWire of their own, with a null sink called labmic.
 //! wispr_*: a nested Hyprland, and PILOT_BUSCTL set to the fake-wispr example.
 use pilot_voice::{Capture, Event, Events, Options};
 use std::io::{BufRead, BufReader};
@@ -35,7 +35,7 @@ fn clip(name: &str, pauses_ms: &[usize]) -> String {
 
 /// Every event but the level, to the end.
 fn all(events: Events) -> Vec<Event> {
-    events.filter(|e| !matches!(e, Event::Level(_))).collect()
+    events.filter(|e| !matches!(e, Event::Level(_) | Event::Ended(_))).collect()
 }
 
 fn state() -> String {
@@ -118,6 +118,24 @@ fn voxtype_goes_on_after_a_short_pause() {
 }
 
 #[test]
+#[ignore = "requires VoxType with a local model and no cloud fallback"]
+fn voxtype_reads_a_real_partial_before_the_complete_request() {
+    let file = clip("preview", &[500, 0]);
+    let mic = format!("file:{file}");
+    let opts = Options { silence_ms: 1600, ..options("voxtype", &mic) };
+    let (_capture, events) = Capture::start(opts).unwrap();
+    let seen: Vec<_> = events.filter(|e| !matches!(e, Event::Level(_))).collect();
+    std::fs::remove_file(file).unwrap();
+    println!("{seen:?}");
+
+    let ended = seen.iter().position(|e| matches!(e, Event::Ended(1600..))).expect("no speech endpoint");
+    assert!(seen[..ended].iter().any(|e| matches!(e, Event::Partial(text) if text.to_lowercase().contains("close this"))));
+    assert!(seen[ended + 1..].iter().all(|e| !matches!(e, Event::Partial(_))));
+    let Some(Event::Final(text)) = seen.last() else { panic!("no final transcript") };
+    assert_eq!(text.to_lowercase().matches("close this window").count(), 2, "{text}");
+}
+
+#[test]
 #[ignore]
 fn voxtype_hears_nothing_in_silence() {
     let begun = Instant::now();
@@ -154,7 +172,7 @@ fn wispr(runs: usize) {
         });
         let mut stopped = Instant::now();
         let mut seen = Vec::new();
-        for e in events.filter(|e| !matches!(e, Event::Level(_))) {
+        for e in events.filter(|e| !matches!(e, Event::Level(_) | Event::Ended(_))) {
             if e == Event::Transcribing {
                 stopped = Instant::now();
             }

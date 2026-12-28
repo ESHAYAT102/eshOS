@@ -221,6 +221,7 @@ The island sends:
 | `{"op":"trigger"}` | A shortcut: opens the input and listens; closes it if open; stops Pilot if it is working |
 | `{"op":"field","text":"…","how":"type"}` | The field changed. `how`: `type`, `paste`; `click` when it was clicked |
 | `{"op":"submit","text":"…"}` | Enter |
+| `{"op":"edit","open":true}` | Ask for the keyboard to steer a running task. Wait for `editing` before focusing. Release with `open:false` after focus leaves. |
 | `{"op":"close"}` | Esc, or a click outside: closes and stops listening |
 | `{"op":"answer","id":7,"allow":true}` | A confirmation |
 | `{"op":"stop"}` | The stop button |
@@ -234,12 +235,20 @@ voice capture, and only Enter submits from then on.
 ## The command
 
 `eshos-pilot` with: `daemon`, `mcp`, `do LINES…` (or stdin), `screen [--find x]`,
-`shot FILE`, `ask TEXT`, `trigger`, `stop`, `status [--json]`, `get KEY`, `set KEY VALUE`,
+`shot FILE`, `ask TEXT`, `trigger`, `stop`, `status [--json]`, `timings [COUNT]`, `get KEY`, `set KEY VALUE`,
 `on`, `off`, `restart`, `test`, `list providers|models|efforts|dictation|mics|agents`
 (tab-separated `label<TAB>value<TAB>current value`), `connect AGENT|all`,
 `disconnect AGENT`, `keys [add|stop|remove KEYS|reset]`, `bindings`, `bench`.
 The value is what `set` takes; `auto` (model, effort) and `default` (mic) stand for
 empty. For agents the third column is the id when connected.
+
+`timings` shows one row per request in the local Pilot log. Times are cumulative
+milliseconds from the last detected speech frame, or submission for typed text.
+`ended` is the decision to stop listening, `words` the final transcript,
+`screen` the desktop read, `parse` the local command check, `sent` the model
+request, `token` the first text from the provider, `action` the first successful
+action and `done` the end of the turn. A negative time means work began during
+speech. The log contains no request text, screen contents or model output.
 
 `get`/`set` read and write the settings file; the daemon notices and applies them at once.
 

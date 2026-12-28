@@ -4,8 +4,9 @@ use crate::engine::{Engine, Fail, ISLAND_LETS_GO, Ran, Session};
 use crate::history::Turn as Said;
 use crate::ui::Phase;
 use crate::{instant, log, prompt, reply};
+use pilot_act::{Command, parse_line};
+use pilot_desktop::{Cancel, Screen};
 use pilot_providers::{Event, Options, Task, Warm};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -25,13 +26,10 @@ const LEFT_ALONE: Duration = Duration::from_secs(30 * 60);
 #[derive(Default)]
 pub struct Planner {
     warm: Mutex<Option<Ready>>,
-    /// Raised to cut the model off; replaced at each request.
-    halt: Mutex<Arc<AtomicBool>>,
-    ahead: Mutex<Option<Ahead>>,
+    ahead: Mutex<Option<Speculation>>,
     used: Mutex<Option<Instant>>,
     /// The lines of the last request done without a model, for "a bit more".
     last: Mutex<Vec<String>>,
-    turn: AtomicU64,
     /// Agents that cannot answer: id, why, since when.
     out: Mutex<Vec<(String, String, Instant)>>,
     /// To tell with the next answer: another agent than the chosen one gave it.
@@ -47,31 +45,52 @@ struct Ready {
 }
 
 /// A turn begun on words that are probably the whole request.
-struct Ahead {
+struct Speculation {
+    opening: u64,
     text: String,
+    ready: Receiver<Ahead>,
+    _live: Arc<()>,
+}
+
+struct Ahead {
     task: Task,
     replies: Receiver<Event>,
-    screen: pilot_desktop::Screen,
+    prompt: String,
+    screen_at: Instant,
+    parse_at: Instant,
+    sent_at: Instant,
+}
+
+struct Request {
+    text: String,
+    previous: Option<String>,
+    cancel: Cancel,
+    timing: log::Timing,
+    begun: Instant,
+    version: u64,
+    ahead: Option<Speculation>,
+    alongside: Option<Vec<String>>,
+}
+
+fn discard(mut ahead: Ahead) {
+    ahead.task.interrupt();
 }
 
 impl Planner {
     /// Lets the processes go: the settings changed, or they were idle for long.
     pub fn forget(&self) {
-        self.interrupt();
-        *self.ahead.lock().unwrap() = None;
+        self.drop_ahead();
         *self.warm.lock().unwrap() = None;
     }
 
-    pub fn interrupt(&self) {
-        self.halt.lock().unwrap().store(true, Ordering::SeqCst);
-        self.drop_ahead();
+    pub fn drop_ahead(&self) {
+        replace_ahead(&mut self.ahead.lock().unwrap(), None);
     }
 
-    pub fn drop_ahead(&self) {
-        // One still being started must not turn up later.
-        self.turn.fetch_add(1, Ordering::SeqCst);
-        if let Some(mut ahead) = self.ahead.lock().unwrap().take() {
-            ahead.task.interrupt();
+    pub fn drop_voice_ahead(&self, opening: u64) {
+        let mut slot = self.ahead.lock().unwrap();
+        if slot.as_ref().is_some_and(|ahead| ahead.opening == opening) {
+            replace_ahead(&mut slot, None);
         }
     }
 
@@ -167,7 +186,6 @@ impl Planner {
 
     /// The agent in use cannot answer any more. True when there was one to drop.
     fn give_up_on_current(&self, why: &str) -> bool {
-        self.drop_ahead();
         let Some(ready) = self.warm.lock().unwrap().take() else { return false };
         self.mark_out(&ready.id, why);
         true
@@ -185,27 +203,41 @@ impl Planner {
     }
 
     /// Starts the model on words that are probably final. Nothing runs until they are.
-    pub fn think_ahead(engine: &Arc<Engine>, text: &str) {
+    pub fn think_ahead(engine: &Arc<Engine>, opening: u64, text: &str, steering: bool) {
+        let mut slot = engine.planner.ahead.lock().unwrap();
+        if !engine.ears.current(opening)
+            || slot.as_ref().is_some_and(|ahead| ahead.opening == opening && same(&ahead.text, text))
+        {
+            return;
+        }
+        let (send, ready) = std::sync::mpsc::sync_channel(0);
+        let live = Arc::new(());
+        let wanted = Arc::downgrade(&live);
+        replace_ahead(&mut slot, Some(Speculation { opening, text: text.into(), ready, _live: live }));
         let (engine, text) = (engine.clone(), text.to_string());
-        let turn = engine.planner.turn.fetch_add(1, Ordering::SeqCst) + 1;
         std::thread::spawn(move || {
             let begin = || -> Result<Option<Ahead>, String> {
                 let desk = engine.desk()?;
+                desk.unlocked()?;
                 let screen = desk.desktop.read(&Default::default())?;
+                let screen_at = Instant::now();
                 let around = Around { screen: &screen, last: engine.planner.last.lock().unwrap().clone() };
-                if instant::lines(&text, &around).is_some() {
+                if instant::lines(instant_request(&text), &around).is_some() {
                     return Ok(None);
                 }
+                let parse_at = Instant::now();
+                if wanted.strong_count() == 0 { return Ok(None); }
                 let mut task = engine.planner.ready(&engine)?.warm.task()?;
-                let replies = task.send(&engine.history.with_context(prompt::first(&text, &screen.render(), screen.blind)))?;
-                Ok(Some(Ahead { text: text.clone(), task, replies, screen }))
+                if wanted.strong_count() == 0 { return Ok(None); }
+                let previous = steering.then(|| engine.board.get().request);
+                let prompt = first(&engine, &text, &screen, previous.as_deref());
+                let sent_at = Instant::now();
+                let replies = task.send(&prompt)?;
+                Ok(Some(Ahead { task, replies, prompt, screen_at, parse_at, sent_at }))
             };
-            if let Ok(Some(mut ahead)) = begin() {
-                let mut slot = engine.planner.ahead.lock().unwrap();
-                if engine.planner.turn.load(Ordering::SeqCst) == turn {
-                    *slot = Some(ahead);
-                } else {
-                    ahead.task.interrupt();
+            if let Ok(Some(ahead)) = begin() {
+                if let Err(error) = send.send(ahead) {
+                    discard(error.0);
                 }
             }
         });
@@ -213,54 +245,120 @@ impl Planner {
 
     /// Does what was asked, showing it in the island. Returns the answer.
     pub fn ask(engine: &Arc<Engine>, request: &str) -> Result<String, String> {
-        Self::run(engine, request, None)
+        let timing = log::Timing::typed();
+        if crate::ears::typed_stop(engine, request) {
+            timing.finish(true);
+            return Ok("Stopped.".into());
+        }
+        let turn = Self::begin(engine, request, None, false, timing)?;
+        Self::run(engine, turn)
     }
 
-    pub fn run(engine: &Arc<Engine>, request: &str, opening: Option<u64>) -> Result<String, String> {
-        let begun = Instant::now();
-        let request = request.trim();
+    pub fn submit(engine: &Arc<Engine>, text: &str, voice: Option<u64>, timing: log::Timing) {
+        if voice.is_none() && crate::ears::typed_stop(engine, text) {
+            timing.finish(true);
+            return;
+        }
+        let Ok(turn) = Self::begin(engine, text, voice, true, timing) else { return };
+        let engine = engine.clone();
+        std::thread::spawn(move || { let _ = Self::run(&engine, turn); });
+    }
+
+    fn begin(engine: &Arc<Engine>, text: &str, voice: Option<u64>, island: bool, timing: log::Timing) -> Result<Request, String> {
+        let text = text.trim();
+        if text.is_empty() { return Err("Say or type a request first.".into()); }
+        let _steering = engine.steering.lock().unwrap();
+        let ui = engine.board.get();
+        if voice.is_some_and(|id| !engine.ears.current(id) || !(ui.phase == Phase::Input || ui.continuous)) {
+            return Err("Stopped.".into());
+        }
+        if ui.phase == Phase::Keys { return Err("Pilot is recording a shortcut.".into()); }
+        if island && voice.is_none() && !matches!(ui.phase, Phase::Input | Phase::Thinking | Phase::Acting | Phase::Confirm | Phase::Done | Phase::Error) {
+            return Err("The Pilot field is closed.".into());
+        }
+        let steering = matches!(ui.phase, Phase::Thinking | Phase::Acting | Phase::Confirm);
+        let mut slot = engine.planner.ahead.lock().unwrap();
+        let ahead = if slot.as_ref().is_some_and(|ahead| voice == Some(ahead.opening) && same(&ahead.text, text)) {
+            slot.take()
+        } else {
+            replace_ahead(&mut slot, None);
+            None
+        };
+        drop(slot);
+        engine.ears.cancel();
+        let alongside = (matches!(ui.phase, Phase::Thinking | Phase::Acting)
+            && engine.config().confirm != pilot_config::Confirm::Always)
+            .then(|| independent(text)).flatten().filter(|lines| {
+                let prior = ui.request.to_lowercase();
+                let conflicts = if lines[0].starts_with("brightness") {
+                    &["brightness", "dimmer", "brighter"][..]
+                } else {
+                    &["volume", "mute", "louder", "quieter", "sound", "audio"][..]
+                };
+                !conflicts.iter().any(|word| prior.contains(word))
+            });
+        let cancel = if alongside.is_some() {
+            engine.current_cancel()
+        } else {
+            let cancel = Cancel::default();
+            engine.replace_cancel(Some(cancel.clone()));
+            engine.board.update(|ui| {
+                ui.next_turn();
+                ui.phase = Phase::Thinking;
+                ui.request = text.into();
+            });
+            cancel
+        };
+        engine.board.update(|ui| {
+            ui.listening = false;
+            ui.voice_state = "off";
+            ui.transcript.clear();
+        });
         let version = engine.history.version();
+        Ok(Request { text: text.into(), previous: steering.then_some(ui.request), cancel, timing, begun: Instant::now(), version, ahead, alongside })
+    }
+
+    fn run(engine: &Arc<Engine>, turn: Request) -> Result<String, String> {
+        let Request { text, previous, cancel, timing, begun, version, mut ahead, alongside } = turn;
+        let request = text.as_str();
         let reset = crate::ears::is_reset(request);
-        engine.planner.turn.fetch_add(1, Ordering::SeqCst);
-        let halt = Arc::new(AtomicBool::new(false));
-        let mut current = engine.planner.halt.lock().unwrap();
-        if !engine.board.update(|ui| {
-            if opening.is_some_and(|id| !engine.ears.current(id) || ui.phase != Phase::Input) { return false; }
-            ui.next_turn();
-            ui.phase = Phase::Thinking;
-            ui.request = request.to_string();
-            true
-        }) { return Err("Stopped.".into()); }
-        *current = halt.clone();
-        drop(current);
         // Keep listening while it works.
         crate::ears::ensure(engine);
-        let mut outcome = "failed";
-        let (mut did, mut private, mut asked_model) = (Vec::new(), false, false);
+        if let Some(lines) = alongside {
+            timing.mark("parse");
+            let out = engine.alongside(cancel, timing.clone(), &lines);
+            timing.finish(out.is_ok());
+            return out.map(|(answer, did)| {
+                record(engine, version, Said::new(request, &did, &answer, "ok", false));
+                reply::tidy(&answer, true, &[], &[])
+            }).map_err(|fail| fail.text());
+        }
+        let (mut did, mut asked_model) = (Vec::new(), false);
         let (mut apps, mut elements) = (Vec::new(), Vec::new());
-        let out = engine.drive("", |session| {
-            if halt.load(Ordering::SeqCst) { return Err(Fail::Stopped); }
+        let out = engine.drive("", Some((cancel.clone(), timing.clone())), |session| {
+            if cancel.stopped() { return Err(Fail::Stopped); }
             if reset {
-                engine.planner.drop_ahead();
+                let _steering = engine.steering.lock().unwrap();
+                if cancel.stopped() { return Err(Fail::Stopped); }
+                engine.planner.last.lock().unwrap().clear();
                 return engine.history.clear().map(|_| "New chat started.".into()).map_err(Fail::Error);
             }
             let mut tries = 0;
             let out = loop {
-                let out = work(engine, session, request, &halt, begun, &mut asked_model);
+                let out = work(engine, session, request, previous.as_deref(), ahead.take(), begun, &mut asked_model);
                 let Err(Fail::Error(why)) = &out else { break out };
                 tries += 1;
                 // Once something was done, starting over could do it twice.
                 if !unavailable(why)
+                    || cancel.stopped()
                     || !engine.planner.give_up_on_current(why)
                     || !session.did.is_empty()
-                    || halt.load(Ordering::SeqCst)
                     || tries > FASTEST.len()
                 {
                     break out;
                 }
             };
             did = std::mem::take(&mut session.did);
-            private = session.private;
             elements = session.screen.elements.iter().chain(&session.screen.beyond).map(|e| (e.id, e.name.clone())).collect();
             apps = session
                 .screen
@@ -268,26 +366,21 @@ impl Planner {
                 .iter()
                 .map(|w| (w.class.clone(), pilot_act::app_name(&w.class)))
                 .collect();
-            outcome = match &out {
+            let outcome = match &out {
                 Ok(_) => "ok",
                 Err(Fail::Declined(_)) => "the person declined; do not retry",
                 Err(Fail::Stopped) => "stopped by the person",
+                Err(Fail::Error(_)) if cancel.stopped() => "stopped by the person",
                 Err(Fail::Error(_)) => "failed",
             };
+            if matches!(out, Ok(_) | Err(Fail::Declined(_))) || !cancel.stopped() || !did.is_empty() {
+                let answered = out.as_ref().ok().map(String::as_str).unwrap_or_default();
+                record(engine, version, Said::new(request, &did, answered, outcome, session.private));
+            }
             log::request(begun.elapsed(), out.is_ok());
             out
         });
-        let stopped = halt.load(Ordering::SeqCst) || outcome == "stopped by the person";
-        if !reset && (!stopped || !did.is_empty()) {
-            let answered = match &out {
-                Ok(Ok(answer)) => answer.as_str(),
-                _ => "",
-            };
-            let turn = Said::new(request, &did, answered, outcome, private);
-            if let Err(e) = engine.history.record(version, turn) {
-                eprintln!("Cannot save Pilot history: {e}");
-            }
-        }
+        timing.finish(matches!(out, Ok(Ok(_))));
         let out = match out {
             Ok(Ok(answer)) => Ok(answer),
             Ok(Err(Fail::Stopped)) => return Err("Stopped.".into()),
@@ -299,13 +392,14 @@ impl Planner {
         let acted = !did.is_empty() && !reply::question(request);
         let out = out.map(|a| reply::tidy(&a, acted, &apps, &elements));
         // Say so when another agent than the chosen one answered.
+        let _steering = engine.steering.lock().unwrap();
+        if cancel.stopped() { return Err("Stopped.".into()); }
         let note = asked_model.then(|| engine.planner.instead.lock().unwrap().take()).flatten();
         let out = match note {
             Some(note) => out.map(|a| format!("{a}\n{note}")).map_err(|e| format!("{e}\n{note}")),
             None => out,
         };
         let resume = engine.board.update(|ui| {
-            if halt.load(Ordering::SeqCst) { return false; }
             ui.phase = if out.is_ok() { Phase::Done } else { Phase::Error };
             ui.answer = out.clone().unwrap_or_default();
             ui.error = out.clone().err().unwrap_or_default();
@@ -315,34 +409,49 @@ impl Planner {
             ui.continuous
         });
         if resume {
-            let next = engine.board.update(|ui| (!ui.queued.is_empty()).then(|| ui.queued.remove(0)));
-            match next {
-                Some(next) => Self::then(engine, next, halt),
-                None => crate::ears::resume(engine, 1500),
-            }
+            crate::ears::resume(engine, 1500);
         }
         out
     }
 }
 
-impl Planner {
-    /// Runs what was queued, once the last answer has been seen.
-    fn then(engine: &Arc<Engine>, request: String, after: Arc<AtomicBool>) {
-        let engine = engine.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(1500));
-            let ui = engine.board.get();
-            if after.load(Ordering::SeqCst) || !ui.continuous {
-                return;
-            }
-            // Something newer was said meanwhile: this one stays in line.
-            if matches!(ui.phase, Phase::Thinking | Phase::Acting | Phase::Confirm) {
-                engine.board.update(|ui| ui.queued.insert(0, request));
-                return;
-            }
-            let _ = Self::run(&engine, &request, None);
-        });
+fn record(engine: &Engine, version: u64, turn: Said) {
+    if let Err(e) = engine.history.record(version, turn) {
+        eprintln!("Cannot save Pilot history: {e}");
     }
+}
+
+fn replace_ahead(slot: &mut Option<Speculation>, next: Option<Speculation>) {
+    // Dropping this receiver either wakes the worker to interrupt its task
+    // or prevents it from handing off a late speculative result.
+    *slot = next;
+}
+
+fn independent(text: &str) -> Option<Vec<String>> {
+    let lines = instant::lines(text, &Around { screen: &Screen::default(), last: Vec::new() })?;
+    (lines.len() == 1 && lines.iter().all(|line| {
+        matches!(parse_line(line), Ok(Some(Command::Volume(_) | Command::Mute(_) | Command::Brightness(_))))
+    })).then_some(lines)
+}
+
+/// Provider startup and sends can wait on a subprocess. Let go of the desktop
+/// immediately on steering; a detached send can only discard its reply.
+fn model_call<T: Send + 'static>(
+    cancel: &Cancel, call: impl FnOnce(&Cancel) -> Result<T, String> + Send + 'static,
+) -> Result<T, Fail> {
+    let signal = cancel.clone();
+    let (send, ready) = std::sync::mpsc::sync_channel(0);
+    std::thread::spawn(move || {
+        if !signal.stopped() { let _ = send.send(call(&signal)); }
+    });
+    while !cancel.stopped() {
+        match ready.recv_timeout(Duration::from_millis(10)) {
+            Ok(result) => return result.map_err(Fail::Error),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    if cancel.stopped() { Err(Fail::Stopped) } else { Err(Fail::Error("The model stopped responding.".into())) }
 }
 
 /// Who may answer, the chosen one first.
@@ -424,35 +533,66 @@ enum Turn {
     More(String),
 }
 
-fn work(engine: &Arc<Engine>, session: &mut Session, request: &str, halt: &AtomicBool, begun: Instant, asked_model: &mut bool) -> Result<String, Fail> {
-    let fail = Fail::Error;
-    let ahead = engine.planner.ahead.lock().unwrap().take();
+fn first(engine: &Engine, request: &str, screen: &Screen, previous: Option<&str>) -> String {
+    let prompt = match previous {
+        Some(old) => prompt::steering(&format!("Interrupted request: {old}\nLatest instruction: {request}"), &screen.render(), screen.blind),
+        None => prompt::first(request, &screen.render(), screen.blind),
+    };
+    engine.history.with_context(prompt)
+}
+
+fn work(
+    engine: &Arc<Engine>, session: &mut Session, request: &str, previous: Option<&str>,
+    ahead: Option<Speculation>, begun: Instant, asked_model: &mut bool,
+) -> Result<String, Fail> {
+    session.read().map_err(Fail::Error)?;
+    let screen_at = Instant::now();
+    if session.cancel.stopped() { return Err(Fail::Stopped); }
+    let last = engine.planner.last.lock().unwrap().clone();
+    let lines = instant::lines(instant_request(request), &Around { screen: &session.screen, last });
+    let parse_at = Instant::now();
+    if let Some(lines) = lines {
+        session.mark("screen");
+        session.mark("parse");
+        log::trace("instant", &lines.join(" ; "));
+        let out = at_once(session, &lines, begun);
+        if out.is_ok() {
+            *engine.planner.last.lock().unwrap() = lines;
+        }
+        return out;
+    }
+    *asked_model = true;
+    let text = first(engine, request, &session.screen, previous);
+    let ahead = ahead.and_then(|ahead| ahead.ready.try_recv().ok());
     let (mut task, mut replies) = match ahead {
-        Some(ahead) if same(&ahead.text, request) => {
-            *asked_model = true;
-            session.screen = ahead.screen;
+        Some(ahead) if ahead.prompt == text => {
+            if let Some(timing) = &session.timing {
+                timing.mark_at("screen", ahead.screen_at);
+                timing.mark_at("parse", ahead.parse_at);
+                timing.mark_at("sent", ahead.sent_at);
+            }
             (ahead.task, ahead.replies)
         }
         ahead => {
-            if let Some(mut ahead) = ahead {
-                ahead.task.interrupt();
+            if let Some(ahead) = ahead {
+                std::thread::spawn(move || discard(ahead));
             }
-            session.read().map_err(fail)?;
-            let last = engine.planner.last.lock().unwrap().clone();
-            if let Some(lines) = instant::lines(request, &Around { screen: &session.screen, last }) {
-                log::trace("instant", &lines.join(" ; "));
-                let out = at_once(session, &lines, begun);
-                *engine.planner.last.lock().unwrap() = if out.is_ok() { lines } else { Vec::new() };
-                return out;
+            let timing = session.timing.clone();
+            if let Some(timing) = &timing {
+                timing.mark_at("screen", screen_at);
+                timing.mark_at("parse", parse_at);
             }
-            engine.planner.last.lock().unwrap().clear();
-            *asked_model = true;
-            let ready = engine.planner.ready(engine).map_err(fail)?;
-            let mut task = ready.warm.task().map_err(fail)?;
-            let text = engine.history.with_context(prompt::first(request, &session.screen.render(), session.screen.blind));
-            log::trace("sent", &text);
-            let replies = task.send(&text).map_err(fail)?;
-            (task, replies)
+            let engine = engine.clone();
+            model_call(&session.cancel, move |cancel| {
+                let ready = engine.planner.ready(&engine)?;
+                if cancel.stopped() { return Err("Stopped.".into()); }
+                let mut task = ready.warm.task()?;
+                if cancel.stopped() { return Err("Stopped.".into()); }
+                log::trace("sent", &text);
+                if let Some(timing) = timing { timing.mark("sent"); }
+                let replies = task.send(&text)?;
+                Ok((task, replies))
+            })?
         }
     };
 
@@ -460,33 +600,45 @@ fn work(engine: &Arc<Engine>, session: &mut Session, request: &str, halt: &Atomi
     std::thread::sleep(ISLAND_LETS_GO.saturating_sub(begun.elapsed()));
     let mut last = String::new();
     for _ in 0..TURNS {
-        let (turn, reply) = follow(session, &replies, halt).inspect_err(|_| task.interrupt())?;
+        let (turn, reply) = match follow(session, &replies) {
+            Ok(result) => result,
+            Err(error) => {
+                std::thread::spawn(move || task.interrupt());
+                return Err(error);
+            }
+        };
         let notes = match turn {
-            Turn::Finished(text) => return Ok(text),
-            Turn::Question(text) => return Ok(text),
+            Turn::Finished(text) | Turn::Question(text) => {
+                std::thread::spawn(move || drop(task));
+                *engine.planner.last.lock().unwrap() = Vec::new();
+                return Ok(text);
+            }
             Turn::More(notes) => notes,
         };
-        if !notes.is_empty() {
-            task.interrupt();
-        }
         let before = session.screen.clone();
         let after = session.settle();
-        let changes = before.diff(&after);
-        if notes.is_empty() && !finished(&replies) {
-            task.interrupt();
+        if session.cancel.stopped() {
+            std::thread::spawn(move || task.interrupt());
+            return Err(Fail::Stopped);
         }
+        let changes = before.diff(&after);
         if reply == last && changes.is_empty() {
             return Err(Fail::Error("It kept trying the same thing without getting anywhere.".into()));
         }
         last = reply;
-        engine.board.update(|ui| {
+        session.update(|ui| {
             ui.phase = Phase::Thinking;
             ui.target = None;
         });
         let full = changes.starts_with("window ");
         let text = prompt::next(&notes, &changes, full);
-        log::trace("sent", &text);
-        replies = task.send(&text).map_err(fail)?;
+        (task, replies) = model_call(&session.cancel, move |cancel| {
+            if !notes.is_empty() || !finished(&replies, cancel) { task.interrupt(); }
+            if cancel.stopped() { return Err("Stopped.".into()); }
+            log::trace("sent", &text);
+            let replies = task.send(&text)?;
+            Ok((task, replies))
+        })?;
     }
     Err(Fail::Error("It took too many steps, so I stopped.".into()))
 }
@@ -504,13 +656,16 @@ fn at_once(session: &mut Session, lines: &[String], begun: Instant) -> Result<St
 }
 
 /// Runs a reply's lines as they arrive. Also returns the reply, to notice loops.
-fn follow(session: &mut Session, replies: &Receiver<Event>, halt: &AtomicBool) -> Result<(Turn, String), Fail> {
+fn follow(session: &mut Session, replies: &Receiver<Event>) -> Result<(Turn, String), Fail> {
     let (mut text, mut from) = (String::new(), 0);
     let mut notes = String::new();
     let mut quiet = Instant::now();
     let begun = Instant::now();
     let mut ended = false;
     loop {
+        if session.cancel.stopped() {
+            return Err(Fail::Stopped);
+        }
         // One complete line at a time; the last one may lack its newline.
         let line = match text[from..].find('\n') {
             Some(end) => Some((text[from..from + end].to_string(), from + end + 1)),
@@ -548,7 +703,10 @@ fn follow(session: &mut Session, replies: &Receiver<Event>, halt: &AtomicBool) -
             };
         }
         match replies.recv_timeout(Duration::from_millis(15)) {
-            Ok(Event::Delta(more)) => {
+            Ok(Event::Delta(more, at)) => {
+                if let Some(timing) = &session.timing {
+                    timing.mark_at("token", at);
+                }
                 text.push_str(&more);
                 quiet = Instant::now();
             }
@@ -559,9 +717,6 @@ fn follow(session: &mut Session, replies: &Receiver<Event>, halt: &AtomicBool) -
             Ok(Event::Error(why)) => return Err(Fail::Error(why)),
             Err(RecvTimeoutError::Disconnected) => ended = true,
             Err(RecvTimeoutError::Timeout) => {}
-        }
-        if halt.load(Ordering::SeqCst) || session.cancel.stopped() {
-            return Err(Fail::Stopped);
         }
         if quiet.elapsed() > PATIENCE {
             return Err(Fail::Error("The model is not answering. Try again.".into()));
@@ -578,19 +733,34 @@ fn prose(line: &str) -> bool {
 }
 
 /// After `look` a reply is normally over; one that rambles on is cut off.
-fn finished(replies: &Receiver<Event>) -> bool {
+fn finished(replies: &Receiver<Event>, cancel: &Cancel) -> bool {
     let end = Instant::now() + Duration::from_millis(250);
-    loop {
-        match replies.recv_timeout(end.saturating_duration_since(Instant::now())) {
-            Ok(Event::Delta(_)) => {}
+    while !cancel.stopped() && Instant::now() < end {
+        match replies.recv_timeout(end.saturating_duration_since(Instant::now()).min(Duration::from_millis(15))) {
+            Ok(Event::Delta(..)) => {}
             Ok(Event::Done { input_tokens, output_tokens }) => {
                 log::tokens(input_tokens, output_tokens);
                 return true;
             }
             Ok(Event::Error(_)) | Err(RecvTimeoutError::Disconnected) => return true,
-            Err(RecvTimeoutError::Timeout) => return false,
+            Err(RecvTimeoutError::Timeout) => {}
         }
     }
+    false
+}
+
+/// Only these unambiguous prefixes can be left off when matching an instant action.
+fn instant_request(text: &str) -> &str {
+    for cue in ["actually", "instead", "i meant", "i mean", "rather"] {
+        if let Some(start) = text.get(..cue.len())
+            && start.eq_ignore_ascii_case(cue)
+            && let Some(rest) = text.get(cue.len()..)
+            && rest.starts_with(|c: char| c.is_whitespace() || matches!(c, ',' | ':'))
+        {
+            return rest.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ',' | ':'));
+        }
+    }
+    text
 }
 
 /// Punctuation, spaces and case can change a command or the text to type.
@@ -600,6 +770,26 @@ fn same(a: &str, b: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_explicit_global_controls_can_run_alongside_a_turn() {
+        for request in ["volume up", "mute", "brightness fifty"] {
+            assert!(super::independent(request).is_some(), "{request}");
+        }
+        for request in ["scroll down", "close it", "mute and scroll down", "don't mute", "a bit more"] {
+            assert!(super::independent(request).is_none(), "{request}");
+        }
+    }
+
+    #[test]
+    fn an_incomplete_or_revised_request_does_not_match_its_preview() {
+        assert!(super::same("open Firefox", " open Firefox "));
+        for request in ["open Firefox, then close it", "open Firefox.", "open firefox"] {
+            assert!(!super::same("open Firefox", request), "{request}");
+        }
+        assert_eq!(super::instant_request("Actually, switch to Chromium."), "switch to Chromium.");
+        assert_eq!(super::instant_request("Actually don't mute"), "don't mute");
+    }
+
     #[test]
     fn the_chosen_agent_is_tried_first_and_a_stand_in_is_named() {
         assert_eq!(super::candidates("claude"), ["claude", "codex", "opencode"]);
