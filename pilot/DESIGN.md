@@ -295,3 +295,6 @@ notification reports it.
 - A PNG of the window goes with each prompt, only if it changed, and never
   where there is a password field. `screen_pictures`: `always` (the default;
   plain sums are left out), `needed` (no text, or `look picture`), `never`.
+- Speed: in a conversation, the reading started 250 ms into a pause stands for
+  the final one. "Open/close the X folder" clicks a button whose hint says open
+  or closed, without a model.

@@ -137,6 +137,26 @@ fn voxtype_reads_a_real_partial_before_the_complete_request() {
 
 #[test]
 #[ignore]
+fn voxtype_in_a_conversation_has_the_words_soon_after_the_turn() {
+    let mic = format!("file:{}", clip("talk", &[500, 0]));
+    let (_capture, events) = Capture::start_continuous(options("voxtype", &mic), false).unwrap();
+    let mut ended = None;
+    for event in events {
+        match event {
+            Event::Ended(_) => ended = Some(Instant::now()),
+            Event::Final(text) => {
+                println!("words {} ms after the turn ended: {text}", ended.unwrap().elapsed().as_millis());
+                assert_eq!(text.to_lowercase().matches("close this window").count(), 2, "{text}");
+                return;
+            }
+            _ => {}
+        }
+    }
+    panic!("no words");
+}
+
+#[test]
+#[ignore]
 fn voxtype_hears_nothing_in_silence() {
     let begun = Instant::now();
     let (_capture, events) = Capture::start(options("voxtype", &format!("file:{}", clip("none", &[])))).unwrap();

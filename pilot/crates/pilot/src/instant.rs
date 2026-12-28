@@ -12,6 +12,10 @@ pub trait Around {
     /// The number of the only element with exactly this name.
     fn element(&self, name: &str) -> Option<u32>;
     fn browser(&self) -> bool;
+    /// The only button of this name that says whether it is open, and whether it is.
+    fn folder(&self, _name: &str) -> Option<(u32, bool)> {
+        None
+    }
     /// The lines of the last request done this way, for "a bit more".
     fn last(&self) -> Vec<String> {
         Vec::new()
@@ -875,7 +879,25 @@ fn single(text: &str, around: &dyn Around) -> Option<Vec<String>> {
         let name = [" button", " link", " tab"].iter().find_map(|s| rest.strip_suffix(s)).unwrap_or(rest);
         return around.element(rest).or_else(|| around.element(name)).map(|id| vec![format!("click {id}")]);
     }
-    open(text, around)
+    folder(text, around).or_else(|| open(text, around))
+}
+
+/// "open the Essentials folder": a button that says whether it is open.
+fn folder(text: &str, around: &dyn Around) -> Option<Vec<String>> {
+    // Only in a browser: elsewhere a folder is something to go into.
+    if !around.browser() {
+        return None;
+    }
+    let (verb, rest) = text.split_once(' ')?;
+    let open = match verb {
+        "open" | "expand" | "show" => true,
+        "close" | "collapse" | "hide" => false,
+        _ => return None,
+    };
+    let rest = rest.strip_prefix("the ").unwrap_or(rest);
+    let name = [" folder", " section", " group"].iter().find_map(|s| rest.strip_suffix(s))?;
+    let (id, is_open) = around.folder(name)?;
+    Some(if is_open == open { vec!["done \"Already so\"".into()] } else { vec![format!("click {id}")] })
 }
 
 /// "youtube.com" and "news.ycombinator.com/newest", not "readme.md".

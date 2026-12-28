@@ -180,3 +180,20 @@ fn only_finished_harmless_steps_start_while_speaking() {
     assert!(early("close spotify and open firefox").is_empty());
     assert!(early("don't open firefox and wait").is_empty());
 }
+
+struct Folders(bool, bool);
+impl Around for Folders {
+    fn app(&self, _: &str) -> Option<String> { None }
+    fn window(&self, _: &str) -> bool { false }
+    fn element(&self, _: &str) -> Option<u32> { None }
+    fn browser(&self) -> bool { self.1 }
+    fn folder(&self, name: &str) -> Option<(u32, bool)> { (name == "essentials").then_some((7, self.0)) }
+}
+
+#[test]
+fn a_folder_that_says_its_state_needs_no_model() {
+    assert_eq!(lines("Open the Essentials folder.", &Folders(false, true)).unwrap(), ["click 7"]);
+    assert_eq!(lines("close the essentials folder", &Folders(true, true)).unwrap(), ["click 7"]);
+    assert_eq!(lines("close the essentials folder", &Folders(false, true)).unwrap(), ["done \"Already so\""]);
+    assert!(lines("open the essentials folder", &Folders(false, false)).is_none(), "a file manager's folder");
+}

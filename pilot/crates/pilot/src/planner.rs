@@ -538,6 +538,12 @@ impl instant::Around for Around<'_> {
         let first = same.next()?;
         same.next().is_none().then_some(first.id)
     }
+    fn folder(&self, name: &str) -> Option<(u32, bool)> {
+        let id = self.element(name)?;
+        let hint = self.screen.elements.iter().find(|e| e.id == id)?.hint.to_lowercase();
+        let open = hint.ends_with("open");
+        (open || hint.ends_with("closed")).then_some((id, open))
+    }
     fn browser(&self) -> bool {
         let class = self.screen.window.as_ref().map(|w| w.class.to_lowercase()).unwrap_or_default();
         ["zen", "firefox", "chrom", "brave", "librewolf", "vivaldi", "edge", "opera", "helium"]
@@ -674,7 +680,7 @@ fn at_once(session: &mut Session, lines: &[String], begun: Instant) -> Result<St
     std::thread::sleep(ISLAND_LETS_GO.saturating_sub(begun.elapsed()));
     let mut said = String::new();
     for line in lines {
-        if let Ran::Did(text) = session.line(line)? {
+        if let Ran::Did(text) | Ran::Done(text) = session.line(line)? {
             said = text;
         }
     }

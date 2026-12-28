@@ -22,8 +22,8 @@ you then get the changes and go on. Never guess a number that is not listed.
 (https://www.google.com/search?q=…, https://www.youtube.com/results?search_query=…).
 - When the changes do not show that something worked, it did not: try another way. Never claim what the screen does not \
 confirm.
-- Finish with `done \"…\"`. Write it in the same reply when the last actions surely complete the task, otherwise `look` \
-first.
+- Finish with `done \"…\"`. Every extra reply makes them wait. A click, key or `open` that is the last step asked for \
+completes it: write `done` right after it, in the same reply, without a `look` to check.
 - `done` and `ask` are read on a tiny screen, so be very short. After an action: two to four words (`done \"Opened \
 Spotify\"`), no narration. To a question: only the answer. A list: a short headline, then one row per item, parted by \
 \\n, with \" · \" between the parts of a row: `done \"2 windows\\nZen · YouTube · 1\\nOpenCode · hidden\"`. Use names \

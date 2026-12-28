@@ -13,6 +13,8 @@ const NO_SPEECH_MS: u64 = 8_000;
 /// Only a preview of the current pause is useful to the speculative planner.
 const LIKELY_MS: u64 = 280;
 const PREVIEW_PAUSE_MS: u64 = 150;
+/// This far into a pause, the soft end of the last word is in.
+const WHOLE_PAUSE_MS: u64 = 250;
 const FIRST_PREVIEW: usize = RATE * 9 / 10;
 const PREVIEW_GROWTH: usize = RATE * 3 / 4;
 const MAX_PREVIEW: usize = RATE * 12;
@@ -41,6 +43,8 @@ struct Preview {
     launched: Instant,
     last_speech: usize,
     in_pause: bool,
+    /// Read far enough into a pause to stand for the final reading.
+    whole: bool,
 }
 
 pub fn spawn(source: &str, opts: Options, continuous: bool, guard: bool, to: Sender<Msg>, inbox: Receiver<Msg>, out: Out) -> Result<(), String> {
@@ -102,10 +106,13 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
     let mut previews = 0;
     let mut preview: Option<Preview> = None;
     let mut reading: Option<(Transcription, usize, u64)> = None;
-    let mut final_pass = MAX_PREVIEWS;
+    // Apart from the previews' numbers.
+    let mut final_pass = 1 << 32;
     let mut previewed_speech = 0;
     let mut partial = String::new();
     let mut pause_words = None;
+    // `partial` holds everything said up to this point of the sound.
+    let mut whole_words = None;
     let mut likely = false;
     let mut looked = Instant::now();
     let mut by_hand = false;
@@ -177,6 +184,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                     }
                     if read.in_pause && read.last_speech == detector.last_speech() {
                         pause_words = Some(read.last_speech);
+                        whole_words = read.whole.then_some(read.last_speech);
                     }
                 }
             }
@@ -298,7 +306,16 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
             // The last sounds may be unvoiced or too soft for the detector.
             // Only the final pass gets every captured sample, including the tail.
             if continuous && local.is_some() && !by_hand && samples < LONGEST {
-                preview = None;
+                // The same sound has been read, or is being read: not twice.
+                let last = detector.last_speech();
+                if whole_words == Some(last) {
+                    return Ok(Some(said(partial.clone())));
+                }
+                if let Some(read) = preview.take().filter(|p| p.whole && p.last_speech == last) {
+                    out.send(Event::Transcribing);
+                    reading = Some((read._reading, last, previews));
+                    continue;
+                }
                 final_pass += 1;
                 out.send(Event::Transcribing);
                 let decoder = Transcription::start(final_pass, &sound[from..], to.clone(), None);
@@ -330,10 +347,13 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
             preview = None;
         }
         let length = sound.len().saturating_sub(from);
-        if preview.is_none()
-            && previews < MAX_PREVIEWS
-            && (FIRST_PREVIEW..=MAX_PREVIEW).contains(&length)
-            && last_speech.saturating_sub(previewed_speech.max(discarded + from)) >= PREVIEW_GROWTH
+        // A pause may be the end: read all of it now, not after the silence.
+        let paused = continuous && quiet >= WHOLE_PAUSE_MS && last_speech > previewed_speech.max(discarded + from) && length <= MAX_PREVIEW;
+        if paused
+            || preview.is_none()
+                && previews < MAX_PREVIEWS
+                && (FIRST_PREVIEW..=MAX_PREVIEW).contains(&length)
+                && last_speech.saturating_sub(previewed_speech.max(discarded + from)) >= PREVIEW_GROWTH
             && !speaker_echo()
         {
             previews += 1;
@@ -343,6 +363,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                 _reading: Transcription::start(previews, &sound[from..], to.clone(), Some(local)),
                 last_speech,
                 in_pause: quiet >= PREVIEW_PAUSE_MS,
+                whole: paused,
             });
         }
     }
