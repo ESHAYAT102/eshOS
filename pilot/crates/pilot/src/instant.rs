@@ -95,6 +95,7 @@ fn os(text: &str) -> Option<Vec<String>> {
         return Some(found);
     }
     let line = match low {
+        "update the system" | "update my system" | "update system" | "update eshos" | "update the computer" | "update my computer" => "os update.eshos",
         "cancel reminders" | "cancel all reminders" | "cancel my reminders" | "clear reminders" | "clear all reminders" | "clear my reminders" | "cancel the reminder" | "cancel the timer" => "os remind clear",
         "show reminders" | "show my reminders" | "show timers" | "show my timers" | "list reminders" => "os remind show",
         "enable passwordless sudo" | "turn on passwordless sudo" | "passwordless sudo on" => "os sudo on",

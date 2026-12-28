@@ -271,7 +271,11 @@ draw on Freefall (MIT). See `desktop/root/usr/share/licenses/eshos-pilot/Freefal
 ## eshOS actions
 
 `os …` lines (`crates/act/src/os.rs`) run eshOS's own features. The catalogue is
-read from the menu and the `# eshos:` headers in `bin/`. Privileged steps run
-with no terminal, so `sudo` shows the island's password box; Pilot reads only
-the exit status. Success is reported once the effect is verified, where there is
-a state to check.
+read from the menu and the `# eshos:` headers in `bin/`. Updates and the menu's
+installers open on the island, as from the menu. Everything else that changes
+something runs with no terminal in a systemd scope of its own, so restarting
+Pilot cannot kill it; `sudo` shows the island's password box, and Pilot reads
+only the exit status. Success is reported once the effect is verified, where there is
+a state to check. A font change restarts
+the shell, which stops Pilot, so it runs in the person's session and a
+notification reports it.

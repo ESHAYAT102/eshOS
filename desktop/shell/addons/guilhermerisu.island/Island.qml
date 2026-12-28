@@ -748,7 +748,9 @@ Item {
           acceptedButtons: Qt.AllButtons
           // Clicks on the island's blank space fall through to here too.
           onPressed: function(mouse) {
-            if (!island.contains(mapToItem(island, mouse.x, mouse.y))) root.view = "rest"
+            // A password prompt hidden this way could not be got back:
+            // it stays until it is answered, or closed with its button or Esc.
+            if (root.view !== "polkit" && !island.contains(mapToItem(island, mouse.x, mouse.y))) root.view = "rest"
           }
         }
 

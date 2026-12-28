@@ -159,6 +159,7 @@ fn eshos_features_need_no_model() {
         ("remind me in an hour to Call Mum and Dad", "os remind 60 \"Call Mum and Dad\""),
         ("remind me to stretch in 10 minutes", "os remind 10 \"stretch\""),
         ("install ripgrep", "os install ripgrep"),
+        ("update the system", "os update.eshos"),
         ("uninstall steam", "os remove steam"),
         ("turn off passwordless sudo", "os sudo off"),
     ] {

@@ -231,6 +231,11 @@ pub(crate) struct Run<'a> {
     pub cancel: &'a Cancel,
 }
 
+/// Whether a command line updates the computer: minutes, not to be waited for.
+fn long(line: &str) -> bool {
+    line.split_whitespace().next().is_some_and(|first| first == "eshos-update" || first.starts_with("eshos-update-"))
+}
+
 fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
@@ -301,12 +306,15 @@ impl Run<'_> {
         }
     }
 
-    /// Runs a command that may need root, with no terminal: `sudo` shows the
-    /// island's password box, and only the exit status is read here. Stopping
-    /// ends it while it asks; once it is working it is left to finish, since a
-    /// half-done package change is worse.
-    fn privileged(&self, program: &str, args: &[&str]) -> Result<(), String> {
-        let mut child = Command::new(program)
+    /// Runs something that changes the computer, with no terminal: where it
+    /// needs root, `sudo` shows the island's password box. It gets a systemd
+    /// scope of its own, so restarting Pilot cannot kill it halfway. Stopping
+    /// ends it only while it asks for the password; after that it is left to
+    /// finish, and a notification says how it ended.
+    fn job(&self, program: &str, args: &[&str]) -> Result<(), String> {
+        // `--scope` becomes the program, so its exit status and group are ours.
+        let mut child = Command::new("systemd-run")
+            .args(["--user", "--scope", "--quiet", "--collect", "--", program])
             .args(args)
             .env("SUDO_ASKPASS", "/usr/bin/eshos-askpass")
             .stdin(Stdio::null())
@@ -314,7 +322,8 @@ impl Run<'_> {
             .stderr(Stdio::null())
             .process_group(0)
             .spawn()
-            .map_err(|_| format!("{program} is not installed"))?;
+            .map_err(|_| "systemd-run is not installed".to_string())?;
+        let what = format!("{program} {}", args.join(" "));
         let group = child.id() as i32;
         let asking = || Command::new("pgrep").args(["-g", &group.to_string(), "-f", "eshos-askpass"]).output().is_ok_and(|o| o.status.success());
         let start = Instant::now();
@@ -338,7 +347,14 @@ impl Run<'_> {
                     // SAFETY: the group was made for this child, which is not yet reaped.
                     unsafe { kill(-group, 15) };
                 }
-                std::thread::spawn(move || child.wait());
+                let tell = !waiting;
+                std::thread::spawn(move || {
+                    let done = child.wait().is_ok_and(|s| s.success());
+                    if tell {
+                        let title = if done { "Pilot: finished" } else { "Pilot: it failed" };
+                        let _ = Command::new("eshos-notification-send").args([title, &what]).status();
+                    }
+                });
                 return Err(match (waiting, self.cancel.stopped()) {
                     (true, true) => "stopped".into(),
                     (true, false) => "Not done: nobody entered the password".into(),
@@ -385,6 +401,20 @@ impl Run<'_> {
                 }
                 Ok("Reminders cleared".into())
             }
+            [at, message @ ..] if at.contains(':') => {
+                let clock = |d: &str| self.say("date", &["-d", d, "+%s"]).ok().and_then(|s| s.parse::<i64>().ok());
+                let (h, m) = at.split_once(':').unwrap_or_default();
+                let valid = h.parse::<u8>().is_ok_and(|h| h < 24) && m.len() == 2 && m.parse::<u8>().is_ok_and(|m| m < 60);
+                let (true, Some(then), Some(now)) = (valid, clock(at), clock("now")) else {
+                    return Err("A time is HH:MM, in 24 hours".into());
+                };
+                // Passed already: the same time tomorrow. Rounded up to a minute.
+                let minutes = ((then - now).rem_euclid(86400).max(1) + 59) / 60;
+                let minutes = minutes.to_string();
+                let mut call = vec![minutes.as_str()];
+                call.extend(message);
+                self.remind(&call).map(|_| format!("Reminder set for {at}"))
+            }
             [minutes, message @ ..] => {
                 let n: u32 = minutes.parse().ok().filter(|n| (1..=10080).contains(n)).ok_or("A reminder takes whole minutes")?;
                 let before = self.timers()?;
@@ -400,7 +430,7 @@ impl Run<'_> {
                 }
                 Ok(format!("Reminder set for {n} min"))
             }
-            [] => Err("os remind MINUTES [message] | show | clear".into()),
+            [] => Err("os remind MINUTES|HH:MM [message] | show | clear".into()),
         }
     }
 
@@ -430,7 +460,7 @@ impl Run<'_> {
             let near = near.lines().take(6).collect::<Vec<_>>().join(", ");
             return Err(format!("There is no package called {package}{}", if near.is_empty() { String::new() } else { format!("; close: {near}") }));
         };
-        self.privileged(tool, &[&package])?;
+        self.job(tool, &[&package])?;
         if self.installed(&package) != install {
             return Err(format!("{package} was not {}", if install { "installed" } else { "removed" }));
         }
@@ -452,9 +482,9 @@ impl Run<'_> {
         let uid = self.say("id", &["-u"])?;
         let helper = "/usr/bin/eshos-sudo-passwordless";
         if on {
-            self.privileged("sudo", &[helper, "__enable", &uid, minutes])?;
+            self.job("sudo", &[helper, "__enable", &uid, minutes])?;
         } else {
-            self.privileged("sudo", &[helper, "__disable", &uid])?;
+            self.job("sudo", &[helper, "__disable", &uid])?;
         }
         let _ = self.call("eshos-shell", &["-q", "eshos.indicators", "refresh"], Duration::from_secs(5));
         if active() != on {
@@ -481,11 +511,7 @@ impl Run<'_> {
                 run.call("eshos-bluetooth-power", &["is-on"], Duration::from_secs(10)).is_ok_and(|r| r.0) == on
             }
         };
-        if what == "wifi" {
-            self.say("eshos-network-wifi", &[word])?;
-        } else {
-            self.say("eshos-bluetooth-power", &[word])?;
-        }
+        self.job(if what == "wifi" { "eshos-network-wifi" } else { "eshos-bluetooth-power" }, &[word])?;
         if !self.until(Duration::from_secs(5), || is(self))? {
             return Err(format!("{what} did not turn {word}"));
         }
@@ -501,7 +527,17 @@ impl Run<'_> {
             .find(|l| key(l) == key(name))
             .or_else(|| list.lines().find(|l| !key(name).is_empty() && key(l).contains(&key(name))))
             .ok_or_else(|| format!("No {kind} called {name}. There are: {}", list.lines().take(40).collect::<Vec<_>>().join(", ")))?;
-        self.say(&format!("eshos-{kind}-set"), &[found])?;
+        // A font change restarts the shell, which ends this turn with it: run it
+        // in the person's session, and let a notification say how it went.
+        if kind == "font" {
+            if self.say("eshos-font-current", &[]).is_ok_and(|c| key(&c) == key(found)) {
+                return Ok(format!("Font is already {found}"));
+            }
+            let script = r#"eshos-font-set "$1" && [[ $(eshos-font-current) == "$1" ]] && title='Font changed' || title='Font did not change'; eshos-notification-send "$title" "$1""#;
+            (self.launch)(&["bash".into(), "-c".into(), script.into(), "pilot".into(), found.into()])?;
+            return Ok(format!("Changing the font to {found}; a notification will confirm it"));
+        }
+        self.job(&format!("eshos-{kind}-set"), &[found])?;
         let current = format!("eshos-{kind}-current");
         if !self.until(Duration::from_secs(10), || self.say(&current, &[]).is_ok_and(|c| key(&c) == key(found)))? {
             return Err(format!("The {kind} did not change"));
@@ -514,7 +550,7 @@ impl Run<'_> {
             return Err("os power power-saver | balanced | performance".into());
         };
         let source = if self.yes("eshos-power-present") { "ac" } else { "battery" };
-        self.say("eshos-powerprofiles-set", &[source, profile])?;
+        self.job("eshos-powerprofiles-set", &[source, profile])?;
         if !self.until(Duration::from_secs(5), || self.say("powerprofilesctl", &["get"]).is_ok_and(|p| p == *profile))? {
             return Err("The power mode did not change".into());
         }
@@ -579,19 +615,20 @@ impl Run<'_> {
             let rest = e.action.split_once(' ').map_or("", |p| p.1);
             // The menu quotes the command as one word or not at all.
             let inner = self.say("bash", &["-c", &format!("set -- {rest}; printf '%s' \"$*\"")])?;
-            if self.asks(&inner) {
-                self.shown(&inner)?;
-            } else {
-                self.privileged("bash", &["-c", &inner])?;
+            // An update takes long: start it and say only that.
+            if e.id.starts_with("update.") && long(&inner) {
+                (self.launch)(&[PRESENT.into(), inner])?;
+                return Ok(format!("{label}: started on the island, not finished yet"));
             }
+            self.shown(&inner)?;
         } else if proof.is_some() || e.action.starts_with("eshos-shell ") || e.action.contains("eshos-launch-") || e.action.contains("eshos-capture-") {
             // In the person's session, as the menu does: what it starts stays.
             (self.launch)(&["bash".into(), "-c".into(), e.action.clone()])?;
         } else if e.id.starts_with("system.") {
             (self.launch)(&["bash".into(), "-c".into(), e.action.clone()])?;
             return Ok(format!("{label} started"));
-        } else if !self.call("bash", &["-c", &e.action], Duration::from_secs(60))?.0 {
-            return Err(format!("{label} did not work"));
+        } else {
+            self.job("bash", &["-c", &e.action])?;
         }
         match proof {
             Some((condition, want)) => {
@@ -606,16 +643,18 @@ impl Run<'_> {
     }
 
     fn command(&self, e: &Entry, args: &[&str]) -> Result<String, String> {
+        let mut line = e.id.clone();
+        for a in args {
+            line = format!("{line} {}", shell_quote(a));
+        }
+        if long(&e.id) && !args.contains(&"check") {
+            (self.launch)(&[PRESENT.into(), line])?;
+            return Ok(format!("{} started on the island, not finished yet", e.id));
+        }
         if e.sudo && self.asks(&e.id) {
-            let mut line = e.id.clone();
-            for a in args {
-                line = format!("{line} {}", shell_quote(a));
-            }
             self.shown(&line)?;
-        } else if e.sudo {
-            self.privileged(&e.id, args)?;
-        } else if !self.call(&e.id, args, Duration::from_secs(60))?.0 {
-            return Err(format!("{} did not work (arguments: {})", e.id, e.args));
+        } else {
+            self.job(&e.id, args)?;
         }
         // What it printed is not passed on: some commands print secrets.
         Ok(format!("Ran {}", e.id))
@@ -699,5 +738,6 @@ mod tests {
         assert_eq!(offered("install.", "Steam").unwrap().id, "install.gaming.steam");
         assert!(risk(&["install".into(), "jq".into()]).is_some());
         assert!(risk(&["remind".into(), "3".into()]).is_none());
+        assert!(long(&entry("update.eshos").unwrap().action.replace("eshos-launch-floating-terminal-with-presentation ", "")));
     }
 }
