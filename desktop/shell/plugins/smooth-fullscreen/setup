@@ -7,7 +7,8 @@
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 config=${XDG_CONFIG_HOME:-$HOME/.config}
 extension=famgloljpeaehejneppdiknjopiappgn # follows from "key" in browser/extension/manifest.json
-gecko=smooth-fullscreen@beyonddreadful.github.io # follows from browser_specific_settings.gecko.id in browser/manifest-firefox.json
+gecko=smooth-fullscreen@eshos # follows from browser_specific_settings.gecko.id in browser/manifest-firefox.json
+before=smooth-fullscreen@beyonddreadful.github.io # the one eshOS 6.6 installed: its file is ours too
 browsers=(chromium google-chrome google-chrome-beta google-chrome-unstable net.imput.helium BraveSoftware/Brave-Browser microsoft-edge vivaldi)
 
 ours() {
@@ -15,8 +16,8 @@ ours() {
     '.name == "smooth_fullscreen" and .allowed_origins == [$from]' "$1" >/dev/null 2>&1
 }
 ours_firefox() {
-  [[ -f $1 && ! -L $1 ]] && jq -e --arg id "$gecko" \
-    '.name == "smooth_fullscreen" and .type == "stdio" and .allowed_extensions == [$id]' "$1" >/dev/null 2>&1
+  [[ -f $1 && ! -L $1 ]] && jq -e --arg id "$gecko" --arg before "$before" \
+    '.name == "smooth_fullscreen" and .type == "stdio" and (.allowed_extensions == [$id] or .allowed_extensions == [$before])' "$1" >/dev/null 2>&1
 }
 # Whole or not at all: written beside it, then moved into its place.
 write() {
@@ -45,7 +46,8 @@ for browser in "${browsers[@]}"; do
   mkdir -p "$folder" && write "$file" "$host" || echo "smooth fullscreen: could not write $file" >&2
 done
 # Firefox and Zen look here for it, wherever they keep their profiles.
-if [[ -d $config/zen || -d $HOME/.zen || -d $config/mozilla/firefox || -d $HOME/.mozilla/firefox ]]; then
+# Also before either has been opened for the first time, when it has no folder yet.
+if command -v zen-browser firefox >/dev/null || [[ -d $config/zen || -d $HOME/.zen || -d $config/mozilla/firefox || -d $HOME/.mozilla/firefox ]]; then
   folder=$HOME/.mozilla/native-messaging-hosts file=$folder/smooth_fullscreen.json
   if [[ -L $folder ]] || { [[ -e $file || -L $file ]] && ! ours_firefox "$file"; }; then
     [[ $1 == --remove ]] || echo "smooth fullscreen: left $file alone, it is a link or someone else's" >&2

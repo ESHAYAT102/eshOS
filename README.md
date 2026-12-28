@@ -6,7 +6,7 @@
 
 <a href="https://eshos.eshayat.com/download"><img src="docs/download.svg" alt="Download eshOS" width="240" height="54"></a>
 
-Version 6.6 · 4.1 GiB · x86_64 · [SHA-256](https://eshos.eshayat.com/download.sha256)<br>
+Version 6.7 · 4.1 GiB · x86_64 · [SHA-256](https://eshos.eshayat.com/download.sha256)<br>
 Installing erases the disk you select. [Read this first](#before-you-install).
 
 <img src="docs/screenshots/welcome.webp" alt="The eshOS welcome card on the desktop" width="900">
@@ -24,8 +24,8 @@ Installing erases the disk you select. [Read this first](#before-you-install).
   the island.
 - **Hands-free.** [Pilot](#pilot) does what you say on screen, using the AI
   subscription you already have.
-- **Smooth fullscreen.** In Zen, YouTube and Twitch videos grow to fullscreen
-  and back in one movement, using beyondDREADFUL's
+- **Smooth fullscreen.** In Zen, videos on almost any website grow to
+  fullscreen and back in one movement, based on beyondDREADFUL's
   [Smooth Fullscreen](https://github.com/beyondDREADFUL/omarchy-smooth-fullscreen).
 - **Face, voice and privacy.** Face unlock, optional voice dictation and an
   encrypted disk.

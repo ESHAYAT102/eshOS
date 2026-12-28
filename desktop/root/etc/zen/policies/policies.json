@@ -3,10 +3,13 @@
     "DisableAppUpdate": true,
     "DefaultSerialGuardSetting": 3,
     "ExtensionSettings": {
-      "smooth-fullscreen@beyonddreadful.github.io": {
+      "smooth-fullscreen@eshos": {
         "installation_mode": "normal_installed",
         "install_url": "file:///usr/share/eshos/shell/plugins/smooth-fullscreen/smooth-fullscreen-firefox.xpi",
         "updates_disabled": true
+      },
+      "smooth-fullscreen@beyonddreadful.github.io": {
+        "installation_mode": "blocked"
       }
     }
   }

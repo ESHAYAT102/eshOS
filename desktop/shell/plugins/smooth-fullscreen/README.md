@@ -10,8 +10,7 @@ video (a call, a game).
 
 Chromium-based browsers: load `browser/extension` unpacked.
 
-Zen and Firefox: `smooth-fullscreen-firefox.xpi` is still the author's signed
-1.3.1, for YouTube and Twitch only. To ship 1.4.0, have Mozilla sign a zip of
-`browser/extension/*.js` with `browser/manifest-firefox.json` as its
-`manifest.json`, replace the xpi, and change the add-on ID in `setup` and in the
-two `policies.json` files to `smooth-fullscreen@eshos`.
+Zen and Firefox get `smooth-fullscreen-firefox.xpi`, which is `browser/` signed
+by Mozilla, from a browser policy. After a change to `browser/`, raise the
+version in both manifests, have Mozilla sign a zip of `browser/extension/*.js`
+with `browser/manifest-firefox.json` as its `manifest.json`, and replace the xpi.
