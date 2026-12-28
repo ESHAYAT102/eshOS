@@ -116,6 +116,7 @@ pub fn describe(cmd: &Command, screen: &Screen) -> String {
         Command::Media(_) => "Playing or pausing".into(),
         Command::Look => "Looking".into(),
         Command::Say(_) => "Answering".into(),
+        Command::Mark(_) => "Drawing".into(),
         Command::Ask(_) => "Asking".into(),
         Command::Done(_) => "Done".into(),
     }

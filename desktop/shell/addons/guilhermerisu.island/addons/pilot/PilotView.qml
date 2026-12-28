@@ -46,7 +46,7 @@ Item {
   onModeChanged: Qt.callLater(takeFocus)
 
   Keys.onEscapePressed: {
-    if (pilot.continuous) pilot.endSession()
+    if (pilot.continuous) pilot.escapePressed()
     else if (mode === "confirm") pilot.reply(false, view.Window.window)
     else host.view = "rest"
   }

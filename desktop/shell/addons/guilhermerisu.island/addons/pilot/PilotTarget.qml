@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import "../../components"
@@ -25,7 +26,7 @@ PanelWindow {
   }
 
   screen: modelData
-  visible: pilot.host.view !== "polkit" && (here || outline.opacity > 0.01)
+  visible: pilot.host.view !== "polkit" && (here || outline.opacity > 0.01 || cursor.opacity > 0.01)
   color: "transparent"
   surfaceFormat.opaque: false
   exclusionMode: ExclusionMode.Ignore
@@ -54,5 +55,29 @@ PanelWindow {
     Behavior on y { enabled: outline.glides; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
     Behavior on width { enabled: outline.glides; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
     Behavior on height { enabled: outline.glides; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+  }
+
+  // Pilot's own cursor, apart from the person's: it travels to what is about
+  // to be used. It only shows where; it does not move their pointer.
+  Item {
+    id: cursor
+    readonly property int glide: window.spot ? window.spot.glide || 0 : 0
+    x: window.spot ? window.spot.x - window.modelData.x + window.spot.w / 2 : window.width / 2
+    y: window.spot ? window.spot.y - window.modelData.y + window.spot.h / 2 : window.height / 2
+    opacity: window.here && window.pilot.marking && glide > 0 ? 1 : 0
+    Behavior on opacity { MotionAnimation { theme: window.theme; pace: "quick"; curve: "fade" } }
+    Behavior on x { NumberAnimation { duration: cursor.glide; easing.type: Easing.InOutCubic } }
+    Behavior on y { NumberAnimation { duration: cursor.glide; easing.type: Easing.InOutCubic } }
+
+    Shape {
+      preferredRendererType: Shape.CurveRenderer
+      ShapePath {
+        fillColor: window.theme.accent
+        strokeColor: "white"
+        strokeWidth: 1.5
+        joinStyle: ShapePath.RoundJoin
+        PathSvg { path: "M 0 0 L 17 7 L 9.5 9.5 L 7 17 Z" }
+      }
+    }
   }
 }

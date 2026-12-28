@@ -49,6 +49,11 @@ pub struct Config {
     pub stop_shortcut: String,
     /// Mark what is about to be clicked on the screen.
     pub show_target: bool,
+    /// When the model gets a picture of the window: always, needed (no text, or
+    /// it asks) or never.
+    pub screen_pictures: String,
+    /// How fast the drawn cursor glides to its target: slow, normal, fast, off.
+    pub cursor_speed: String,
     /// Minutes the agent's process stays ready after a request.
     pub keep_warm_minutes: u64,
 }
@@ -72,6 +77,8 @@ impl Default for Config {
             shortcuts: vec!["SUPER + period".into(), "code:248".into()],
             stop_shortcut: "SUPER + SHIFT + period".into(),
             show_target: true,
+            screen_pictures: "always".into(),
+            cursor_speed: "normal".into(),
             keep_warm_minutes: 30,
         }
     }
@@ -154,6 +161,8 @@ pub fn set(key: &str, value: &str) -> Result<(), String> {
         Value::Number(_) => Value::from(value.parse::<u64>().map_err(|_| format!("{key} is a number"))?),
         Value::Array(_) => value.split(',').map(str::trim).filter(|s| !s.is_empty()).map(Value::from).collect(),
         _ if key == "dictation" && !DICTATION.contains(&value) => return Err("dictation is voxtype or wispr".into()),
+        _ if key == "cursor_speed" && !["slow", "normal", "fast", "off"].contains(&value) => return Err("cursor_speed is slow, normal, fast or off".into()),
+        _ if key == "screen_pictures" && !["always", "needed", "never"].contains(&value) => return Err("screen_pictures is always, needed or never".into()),
         _ => Value::from(value),
     };
     let mut check = now.clone();

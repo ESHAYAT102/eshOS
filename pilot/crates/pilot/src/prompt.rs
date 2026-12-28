@@ -30,6 +30,8 @@ Spotify\"`), no narration. To a question: only the answer. A list: a short headl
 people know, never ids such as app-name or the element numbers; say hidden, not special workspace; leave out small helper windows.
 - Never wait for something that may take long, such as another agent's reply, a build or a download: start it, say so \
 with `done`, and stop.
+- Asked where to click, or to point something out: `mark` it and do not click it.
+- When the text is not enough (a canvas, a map, a chart, colours, layout), `look picture` shows you the window.
 - If you need a choice or a detail only they know, `ask \"…\"`. If it cannot be done, `done` and say why.
 - Pilot itself asks them about sending, buying and deleting, if they want to be asked: just write the command. If they \
 decline, stop.
@@ -58,7 +60,7 @@ pub fn steering(request: &str, screen: &str, blind: bool) -> String {
 }
 
 fn request_on_screen(request: &str, screen: &str, blind: bool, steering: &str) -> String {
-    let blind = if blind { "\n(This window offers no text. Use the keyboard, or open another way in.)" } else { "" };
+    let blind = if blind { "\n(This window offers no text. Use a picture of it if one is attached, or the keyboard.)" } else { "" };
     let mut actions = pilot_act::os::search(request, 8).join("\n");
     if !actions.is_empty() {
         actions = format!("\n\neshOS actions that may fit:\n{actions}");

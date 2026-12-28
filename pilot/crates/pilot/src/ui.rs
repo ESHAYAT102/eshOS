@@ -33,10 +33,25 @@ pub struct Target {
     pub h: i32,
     pub label: String,
     pub asking: bool,
+    /// Milliseconds the drawn cursor takes to get there; 0 draws none.
+    pub glide: u64,
+}
+
+/// Something drawn on the screen, in global logical pixels.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Mark {
+    pub shape: String,
+    pub color: String,
+    pub note: String,
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Ui {
+    pub marks: Vec<Mark>,
     pub phase: Phase,
     pub continuous: bool,
     pub compact: bool,
@@ -64,6 +79,7 @@ pub struct Ui {
 impl Default for Ui {
     fn default() -> Self {
         Ui {
+            marks: Vec::new(),
             phase: Phase::Idle,
             continuous: false,
             compact: false,

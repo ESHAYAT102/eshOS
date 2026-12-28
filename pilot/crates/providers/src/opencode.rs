@@ -418,7 +418,7 @@ struct Conversation {
 }
 
 impl Session for Conversation {
-    fn send(&mut self, text: &str) -> Result<Receiver<Event>, String> {
+    fn send(&mut self, text: &str, picture: Option<&str>) -> Result<Receiver<Event>, String> {
         let n = self.server.next.fetch_add(1, Ordering::SeqCst);
         let asked = format!("msg_pilot{}{n}", &random()[..16]);
         let rx = {
@@ -431,7 +431,11 @@ impl Session for Conversation {
             *c = Chat { turn, asked: asked.clone(), started: false };
             rx
         };
-        let body = json!({"id": asked, "text": text}).to_string();
+        let mut body = json!({"id": asked, "text": text});
+        if let Some(data) = picture {
+            body["files"] = json!([{"uri": format!("data:image/png;base64,{data}"), "name": "screen.png"}]);
+        }
+        let body = body.to_string();
         let path = format!("/api/session/{}/prompt", self.id);
         match self.server.http.request("POST", &path, &body) {
             Ok((200..=299, _)) => Ok(rx),

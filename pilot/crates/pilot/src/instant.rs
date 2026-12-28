@@ -87,6 +87,25 @@ pub fn lines(request: &str, around: &dyn Around) -> Option<Vec<String>> {
     (!all.is_empty()).then_some(all)
 }
 
+/// The steps of a request still being spoken that can run now: opening,
+/// focusing and switching workspace, each already followed by more words.
+pub fn early(partial: &str, around: &dyn Around) -> Vec<String> {
+    let low = clean(partial).to_lowercase();
+    if low.split(' ').any(|w| matches!(w, "don't" | "dont" | "not" | "never" | "without" | "unless" | "if" | "until" | "when" | "after" | "before")) {
+        return Vec::new();
+    }
+    let mut parts = split(&low);
+    parts.pop();
+    parts
+        .iter()
+        .map_while(|part| {
+            let mut lines = single(&clean(part), around)?;
+            let harmless = |l: &String| ["open ", "focus ", "workspace "].iter().any(|v| l.starts_with(v)) && !l.contains("://");
+            (lines.len() == 1 && harmless(&lines[0])).then(|| lines.remove(0))
+        })
+        .collect()
+}
+
 /// eshOS's own features asked for plainly: `os …` lines, done without a model.
 fn os(text: &str) -> Option<Vec<String>> {
     let low = text.to_lowercase();

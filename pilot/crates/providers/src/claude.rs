@@ -300,7 +300,7 @@ impl Drop for Claude {
 }
 
 impl Session for Chat {
-    fn send(&mut self, text: &str) -> Result<Receiver<Event>, String> {
+    fn send(&mut self, text: &str, picture: Option<&str>) -> Result<Receiver<Event>, String> {
         let rx = {
             let mut state = lock(&self.state);
             if state.turn.running() {
@@ -310,7 +310,14 @@ impl Session for Chat {
             state.turn = turn;
             rx
         };
-        let message = json!({"type": "user", "message": {"role": "user", "content": text}});
+        let content = match picture {
+            Some(data) => json!([
+                {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": data}},
+                {"type": "text", "text": text},
+            ]),
+            None => json!(text),
+        };
+        let message = json!({"type": "user", "message": {"role": "user", "content": content}});
         if self.proc.write(&message).is_err() {
             lock(&self.state).turn.cancel();
             return Err(plain(WHO, "it stopped unexpectedly", None));

@@ -62,6 +62,7 @@ struct Ahead {
 }
 
 struct Request {
+    voice: Option<u64>,
     text: String,
     previous: Option<String>,
     cancel: Cancel,
@@ -230,9 +231,14 @@ impl Planner {
                 let mut task = engine.planner.ready(&engine)?.warm.task()?;
                 if wanted.strong_count() == 0 { return Ok(None); }
                 let previous = steering.then(|| engine.board.get().request);
-                let prompt = first(&engine, &text, &screen, previous.as_deref());
+                let mut prompt = first(&engine, &text, &screen, previous.as_deref());
+                let wanted_picture = crate::engine::wants_picture(&engine.config().screen_pictures, screen.blind, &text);
+                let shown = wanted_picture.then(|| crate::engine::picture(&desk.desktop, &screen)).flatten();
+                if let Some((_, note)) = &shown {
+                    prompt += note;
+                }
                 let sent_at = Instant::now();
-                let replies = task.send(&prompt)?;
+                let replies = task.send_with(&prompt, shown.as_ref().map(|s| s.0.as_slice()))?;
                 Ok(Some(Ahead { task, replies, prompt, screen_at, parse_at, sent_at }))
             };
             if let Ok(Some(ahead)) = begin() {
@@ -241,6 +247,20 @@ impl Planner {
                 }
             }
         });
+    }
+
+    /// Runs the harmless first steps of a request that is still being spoken.
+    pub fn start_early(engine: &Arc<Engine>, opening: u64, text: &str) {
+        // Only words that could hold a whole step and more are worth a read.
+        if !text.contains(" and ") && !text.contains(" then ") && !text.contains(", ") && !text.contains(". ") {
+            return;
+        }
+        let Ok(desk) = engine.desk() else { return };
+        let Ok(screen) = desk.desktop.read(&Default::default()) else { return };
+        let lines = instant::early(text, &Around { screen: &screen, last: Vec::new() });
+        if !lines.is_empty() {
+            engine.early(opening, lines);
+        }
     }
 
     /// Does what was asked, showing it in the island. Returns the answer.
@@ -315,11 +335,11 @@ impl Planner {
             ui.transcript.clear();
         });
         let version = engine.history.version();
-        Ok(Request { text: text.into(), previous: steering.then_some(ui.request), cancel, timing, begun: Instant::now(), version, ahead, alongside })
+        Ok(Request { voice, text: text.into(), previous: steering.then_some(ui.request), cancel, timing, begun: Instant::now(), version, ahead, alongside })
     }
 
     fn run(engine: &Arc<Engine>, turn: Request) -> Result<String, String> {
-        let Request { text, previous, cancel, timing, begun, version, mut ahead, alongside } = turn;
+        let Request { voice, text, previous, cancel, timing, begun, version, mut ahead, alongside } = turn;
         let request = text.as_str();
         let reset = crate::ears::is_reset(request);
         // Keep listening while it works.
@@ -343,6 +363,7 @@ impl Planner {
                 engine.planner.last.lock().unwrap().clear();
                 return engine.history.clear().map(|_| "New chat started.".into()).map_err(Fail::Error);
             }
+            session.skip = engine.taken_early(voice);
             let mut tries = 0;
             let out = loop {
                 let out = work(engine, session, request, previous.as_deref(), ahead.take(), begun, &mut asked_model);
@@ -562,7 +583,10 @@ fn work(
         return out;
     }
     *asked_model = true;
-    let text = first(engine, request, &session.screen, previous);
+    let mut text = first(engine, request, &session.screen, previous);
+    session.no_picture = !crate::engine::wants_picture(&engine.config().screen_pictures, session.screen.blind, request);
+    let (png, note, _) = session.frame();
+    text += &note;
     let ahead = ahead.and_then(|ahead| ahead.ready.try_recv().ok());
     let (mut task, mut replies) = match ahead {
         Some(ahead) if ahead.prompt == text => {
@@ -590,7 +614,7 @@ fn work(
                 if cancel.stopped() { return Err("Stopped.".into()); }
                 log::trace("sent", &text);
                 if let Some(timing) = timing { timing.mark("sent"); }
-                let replies = task.send(&text)?;
+                let replies = task.send_with(&text, png.as_deref())?;
                 Ok((task, replies))
             })?
         }
@@ -622,7 +646,9 @@ fn work(
             return Err(Fail::Stopped);
         }
         let changes = before.diff(&after);
-        if reply == last && changes.is_empty() {
+        let (png, note, seen) = session.frame();
+        // A window without text changes only in its picture.
+        if reply == last && changes.is_empty() && !seen {
             return Err(Fail::Error("It kept trying the same thing without getting anywhere.".into()));
         }
         last = reply;
@@ -631,12 +657,12 @@ fn work(
             ui.target = None;
         });
         let full = changes.starts_with("window ");
-        let text = prompt::next(&notes, &changes, full);
+        let text = prompt::next(&notes, &changes, full) + &note;
         (task, replies) = model_call(&session.cancel, move |cancel| {
             if !notes.is_empty() || !finished(&replies, cancel) { task.interrupt(); }
             if cancel.stopped() { return Err("Stopped.".into()); }
             log::trace("sent", &text);
-            let replies = task.send(&text)?;
+            let replies = task.send_with(&text, png.as_deref())?;
             Ok((task, replies))
         })?;
     }

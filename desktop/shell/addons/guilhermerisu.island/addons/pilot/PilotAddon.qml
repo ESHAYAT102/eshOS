@@ -39,6 +39,7 @@ Addon {
   property string error: ""
   property var confirm: null
   property var target: null
+  property var marks: []
   property real level: 0
 
   readonly property bool working: phase === "thinking" || phase === "acting"
@@ -226,6 +227,18 @@ Addon {
   // Escape. With another view open it is for that view, not for Pilot. While
   // Pilot listens, Wispr Flow takes the key for itself and the view never
   // gets it, so it is closed from here.
+  // Escape ends a conversation only when pressed twice: once is often meant for
+  // the app. One press can arrive both here and in the view, hence the 80 ms.
+  property double escaped: 0
+  function escapePressed() {
+    var now = Date.now(), since = now - escaped
+    if (continuous && !(host.surfaceOpen && host.view !== "pilot")) {
+      if (since < 80) return
+      if (since > 800) { escaped = now; return }
+    }
+    escaped = 0
+    endSession()
+  }
   function endSession() {
     if (host.surfaceOpen && host.view !== "pilot") {
       // A password prompt is only answered by the prompt itself.
@@ -255,7 +268,7 @@ Addon {
     appid: "eshos"
     name: "pilot.escape"
     description: "End the ongoing Pilot session"
-    onPressed: pilotAddon.endSession()
+    onPressed: pilotAddon.escapePressed()
   }
   IpcHandler {
     target: "eshos.pilot"
@@ -364,6 +377,7 @@ Addon {
     confirm = s.confirm || null
     if (!confirm) answeredId = -1
     target = s.target || null
+    marks = s.marks || []
     phase = next
     if (openingEdit && editing) {
       openingEdit = false
@@ -539,6 +553,13 @@ Addon {
     delegate: Component { PilotTarget { pilot: pilotAddon } }
   }
 
+  // ---------- What Pilot drew: circles, boxes and arrows ----------
+
+  Variants {
+    model: link.connected && pilotAddon.marks.length > 0 ? Quickshell.screens : []
+    delegate: Component { PilotMarks { pilot: pilotAddon } }
+  }
+
   // ---------- The socket ----------
 
   readonly property string socketPath: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/eshos-pilot.sock"
@@ -597,6 +618,7 @@ Addon {
     transcript = ""
     confirm = null
     target = null
+    marks = []
     showing = false
     opening = false
     level = 0

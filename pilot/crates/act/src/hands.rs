@@ -264,7 +264,7 @@ impl Act<'_> {
                 self.tool("playerctl", &[word]).map_err(|_| "nothing is playing")?;
                 Ok(said.into())
             }
-            Command::Look | Command::Say(_) | Command::Ask(_) | Command::Done(_) => Err(format!("{} is not for the desktop", cmd.verb())),
+            Command::Look | Command::Mark(_) | Command::Say(_) | Command::Ask(_) | Command::Done(_) => Err(format!("{} is not for the desktop", cmd.verb())),
         }
     }
 
@@ -611,7 +611,23 @@ impl Act<'_> {
         }
         let (left, top) = (rects.iter().map(|r| r.x).min().unwrap(), rects.iter().map(|r| r.y).min().unwrap());
         let (right, bottom) = (rects.iter().map(|r| r.x + r.w).max().unwrap(), rects.iter().map(|r| r.y + r.h).max().unwrap());
+        self.yield_pointer()?;
         self.input.move_to(x, y, Rect { x: left, y: top, w: right - left, h: bottom - top })
+    }
+
+    /// The person's mouse comes first: waits for it to rest before taking it.
+    fn yield_pointer(&self) -> Result<(), String> {
+        let at = || self.d.hypr("j/cursorpos").ok();
+        let mut was = at();
+        for _ in 0..80 {
+            nap(Duration::from_millis(120), self.cancel)?;
+            let is = at();
+            if is == was {
+                return Ok(());
+            }
+            was = is;
+        }
+        Err("Your mouse is moving, so I left it alone".into())
     }
 
     /// Puts the pointer on an element, and looks once more whether it is there:

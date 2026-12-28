@@ -61,7 +61,8 @@ trait Backend: Send + Sync {
 
 /// One conversation.
 trait Session: Send {
-    fn send(&mut self, text: &str) -> Result<Receiver<Event>, String>;
+    /// `picture`: a PNG in base64, shown to the model with the text.
+    fn send(&mut self, text: &str, picture: Option<&str>) -> Result<Receiver<Event>, String>;
     fn interrupt(&mut self);
     fn reasoning(&self) -> u64;
 }
@@ -144,7 +145,12 @@ pub struct Task {
 impl Task {
     /// One turn. Call again, after `Done`, to go on in the same conversation.
     pub fn send(&mut self, text: &str) -> Result<Receiver<Event>, String> {
-        self.session.send(text)
+        self.session.send(text, None)
+    }
+
+    /// The same, with a PNG for the model to look at.
+    pub fn send_with(&mut self, text: &str, png: Option<&[u8]>) -> Result<Receiver<Event>, String> {
+        self.session.send(text, png.map(http::base64).as_deref())
     }
 
     /// What the last finished turn spent on thinking: 0 when reasoning is off.

@@ -414,7 +414,7 @@ struct Chat {
 }
 
 impl Session for Chat {
-    fn send(&mut self, text: &str) -> Result<Receiver<Event>, String> {
+    fn send(&mut self, text: &str, picture: Option<&str>) -> Result<Receiver<Event>, String> {
         let shared = &self.server.shared;
         let effort = match self.effort.as_str() {
             "" => lock(&shared.effort).clone().unwrap_or_else(|| "none".into()),
@@ -423,13 +423,17 @@ impl Session for Chat {
         // The faster tier spends more of the person's limits, so it is only for
         // measuring it (examples/bench.rs).
         let tier = std::env::var("PILOT_CODEX_SERVICE_TIER").unwrap_or_else(|_| "default".into());
+        let mut input = vec![json!({"type": "text", "text": text})];
+        if let Some(data) = picture {
+            input.push(json!({"type": "image", "url": format!("data:image/png;base64,{data}")}));
+        }
         let params = json!({
             "threadId": self.id,
             "model": self.model,
             "effort": effort,
             "summary": "none",
             "serviceTierForTurn": tier,
-            "input": [{"type": "text", "text": text}],
+            "input": input,
         });
         let id = shared.next.fetch_add(1, Ordering::SeqCst) + 1;
         let request = json!({"id": id, "method": "turn/start", "params": params});

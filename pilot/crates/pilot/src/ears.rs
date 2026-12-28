@@ -385,6 +385,9 @@ fn listen_locked(engine: &Arc<Engine>) {
                     if config.auto_submit && !is_reset(text) && question.is_none() && !text.is_empty() {
                         let steering = matches!(ui.phase, Phase::Thinking | Phase::Acting | Phase::Confirm);
                         Planner::think_ahead(&engine, opening, text, steering);
+                        if !steering {
+                            Planner::start_early(&engine, opening, text);
+                        }
                     } else {
                         engine.planner.drop_voice_ahead(opening);
                     }

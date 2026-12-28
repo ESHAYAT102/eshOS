@@ -169,3 +169,14 @@ fn eshos_features_need_no_model() {
         assert_eq!(os(said), None, "{said}");
     }
 }
+
+#[test]
+fn only_finished_harmless_steps_start_while_speaking() {
+    let desk = Desk { apps: apps(), browser: false };
+    let early = |s: &str| super::early(s, &desk);
+    assert_eq!(early("open firefox and search for"), ["open Firefox"]);
+    assert_eq!(early("open spotify and then open discord and play"), ["open Spotify", "open Discord"]);
+    assert!(early("open firefox").is_empty(), "the name may still go on");
+    assert!(early("close spotify and open firefox").is_empty());
+    assert!(early("don't open firefox and wait").is_empty());
+}

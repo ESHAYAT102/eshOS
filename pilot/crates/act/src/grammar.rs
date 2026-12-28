@@ -26,7 +26,9 @@ os find night light | os trigger.toggle.nightlight-on
 wait 500 | wait "text" 5
 volume 40 | volume up | mute | brightness up | media next
 look                   ask for a fresh read before going on
+look picture           see a picture of the window, when the text is not enough
 say "text"             tell the person something
+mark 12 circle red "here" | mark 340,220 arrow | mark 12 box | mark clear
 ask "question"         ask the person something, and stop
 done "text"            finished"#;
 
@@ -146,6 +148,8 @@ pub enum Command {
     Brightness(Level),
     Media(Media),
     Look,
+    /// Draws on the screen to show the person something; `None` wipes it all.
+    Mark(Option<(At, String, String, String)>),
     Say(String),
     Ask(String),
     Done(String),
@@ -182,6 +186,7 @@ impl Command {
             Command::Media(_) => "media",
             Command::Look => "look",
             Command::Say(_) => "say",
+            Command::Mark(_) => "mark",
             Command::Ask(_) => "ask",
             Command::Done(_) => "done",
         }
@@ -193,7 +198,7 @@ impl Command {
         if matches!(self, Os(args) if args.first().is_some_and(|a| a == "find")) {
             return false;
         }
-        !matches!(self, Look | Say(_) | Ask(_) | Done(_) | Wait(_) | WaitText(..) | Hover(_))
+        !matches!(self, Look | Mark(_) | Say(_) | Ask(_) | Done(_) | Wait(_) | WaitText(..) | Hover(_))
     }
 }
 
@@ -635,6 +640,26 @@ pub fn parse_line(line: &str) -> Result<Option<Command>, String> {
         }),
         "look" | "read" | "refresh" if words.is_empty() => Command::Look,
         "look" => Command::Look,
+        "mark" if words.as_slice() == ["clear"] => Command::Mark(None),
+        "mark" => {
+            let (head, note) = rest.split_once('"').map_or((rest, ""), |(h, n)| (h, n.trim().trim_end_matches('"')));
+            let mut head = head.split_whitespace();
+            let at = head.next().unwrap_or("");
+            let at = match at.split_once(',') {
+                Some((x, y)) => x.parse().ok().zip(y.parse().ok()).map(|(x, y)| At::Point(x, y)),
+                None => at.parse().ok().map(At::Id),
+            }
+            .ok_or("mark takes an element number or x,y, or clear")?;
+            let (mut shape, mut color) = ("circle".to_string(), String::new());
+            for word in head {
+                match word {
+                    "circle" | "box" | "arrow" => shape = word.into(),
+                    "red" | "orange" | "yellow" | "green" | "blue" | "purple" | "white" => color = word.into(),
+                    _ => return Err("mark takes circle, box or arrow, a color, then a note in quotes".into()),
+                }
+            }
+            Command::Mark(Some((at, shape, color, note.into())))
+        }
         "say" | "tell" => Command::Say(text(rest, "say")?),
         "ask" => Command::Ask(text(rest, "ask")?),
         "done" | "finished" => Command::Done(text(rest, "done")?),

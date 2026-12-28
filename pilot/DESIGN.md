@@ -279,3 +279,19 @@ only the exit status. Success is reported once the effect is verified, where the
 a state to check. A font change restarts
 the shell, which stops Pilot, so it runs in the person's session and a
 notification reports it.
+
+## While you speak, and on the screen
+
+- With VoxType, finished `open`, `focus` and `workspace` steps run while the
+  rest is still being said (`instant::early`). Wispr Flow gives no words until
+  the end.
+- Pilot draws its own cursor gliding to each target (`cursor_speed`); it waits
+  for the person's mouse to rest before moving the real pointer.
+- `mark` draws circles, boxes and arrows; clicks pass through. Answers stay in
+  the island.
+- With questions off, a send, post or delete for good is still shown in the
+  island, and goes ahead after 4 seconds unless cancelled.
+- A conversation ends on Esc twice.
+- A PNG of the window goes with each prompt, only if it changed, and never
+  where there is a password field. `screen_pictures`: `always` (the default;
+  plain sums are left out), `needed` (no text, or `look picture`), `never`.
