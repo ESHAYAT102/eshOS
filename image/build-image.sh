@@ -83,6 +83,10 @@ sed -i 's/^Inherits=.*/Inherits=Adwaita,hicolor/' "$root/usr/share/icons/MacOS I
 find "$root/usr/share/icons/MacOS Icons/places" -name '*.svg' -exec sed -i 's/#5a6885/#cba6f7/gI' {} +
 grep -qi '#cba6f7' "$root/usr/share/icons/MacOS Icons/places/scalable/folder.svg"
 arch-chroot "$root" gtk-update-icon-cache -qf "/usr/share/icons/MacOS Icons"
+
+# Open GTK apps take a new theme's colors through this GIO module.
+arch-chroot "$root" sh -c 'gcc -O2 -shared -fPIC -x c - -o /usr/lib/gio/modules/libeshos-gtk-reload.so $(pkg-config --cflags --libs gio-2.0)' \
+  <"$here/gtk-reload/eshos-gtk-reload.c"
 # Ten tries before a locked-out password has to wait.
 sed -i -E 's/^(auth +(required|\[default=die\]) +pam_faillock\.so +(preauth|authfail)).*/\1 deny=10 unlock_time=120/' \
   "$root/etc/pam.d/system-auth"
