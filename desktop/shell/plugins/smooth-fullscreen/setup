@@ -1,0 +1,58 @@
+#!/bin/bash
+# Smooth Fullscreen runs this itself when the shell starts. It needs no root.
+#   setup           lets each installed browser reach host.py, and loads hyprland.lua
+#   setup --remove  takes the first away again; the second goes with `hyprctl reload`
+# It only ever touches a file of its own: a link, or a file of the same name that lets another
+# extension in, is left as it is.
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+extension=famgloljpeaehejneppdiknjopiappgn # follows from "key" in browser/extension/manifest.json
+gecko=smooth-fullscreen@beyonddreadful.github.io # follows from browser_specific_settings.gecko.id in browser/manifest-firefox.json
+browsers=(chromium google-chrome google-chrome-beta google-chrome-unstable net.imput.helium BraveSoftware/Brave-Browser microsoft-edge vivaldi)
+
+ours() {
+  [[ -f $1 && ! -L $1 ]] && jq -e --arg from "chrome-extension://$extension/" \
+    '.name == "smooth_fullscreen" and .allowed_origins == [$from]' "$1" >/dev/null 2>&1
+}
+ours_firefox() {
+  [[ -f $1 && ! -L $1 ]] && jq -e --arg id "$gecko" \
+    '.name == "smooth_fullscreen" and .type == "stdio" and .allowed_extensions == [$id]' "$1" >/dev/null 2>&1
+}
+# Whole or not at all: written beside it, then moved into its place.
+write() {
+  local new
+  new=$(mktemp "${1%/*}/.smooth_fullscreen.XXXXXX") || return
+  if printf '%s\n' "$2" >"$new" && chmod 644 "$new" && mv -fT "$new" "$1"; then return; fi
+  rm -f "$new"
+  return 1
+}
+
+if [[ $1 != --remove ]]; then
+  host=$(jq -n --arg path "$here/host.py" --arg from "chrome-extension://$extension/" \
+    '{name: "smooth_fullscreen", description: "Tells the desktop when a video goes in or out of fullscreen", path: $path, type: "stdio", allowed_origins: [$from]}') || exit
+  host_firefox=$(jq -n --arg path "$here/host.py" --arg id "$gecko" \
+    '{name: "smooth_fullscreen", description: "Tells the desktop when a video goes in or out of fullscreen", path: $path, type: "stdio", allowed_extensions: [$id]}') || exit
+fi
+for browser in "${browsers[@]}"; do
+  [[ -d $config/$browser ]] || continue
+  folder=$config/$browser/NativeMessagingHosts file=$folder/smooth_fullscreen.json
+  if [[ -L $folder ]] || { [[ -e $file || -L $file ]] && ! ours "$file"; }; then
+    [[ $1 == --remove ]] || echo "smooth fullscreen: left $file alone, it is a link or someone else's" >&2
+    continue
+  fi
+  if [[ $1 == --remove ]]; then rm -f "$file"; continue; fi
+  [[ -f $file && $(<"$file") == "$host" ]] && continue
+  mkdir -p "$folder" && write "$file" "$host" || echo "smooth fullscreen: could not write $file" >&2
+done
+# Firefox and Zen look here for it, wherever they keep their profiles.
+if [[ -d $config/zen || -d $HOME/.zen || -d $config/mozilla/firefox || -d $HOME/.mozilla/firefox ]]; then
+  folder=$HOME/.mozilla/native-messaging-hosts file=$folder/smooth_fullscreen.json
+  if [[ -L $folder ]] || { [[ -e $file || -L $file ]] && ! ours_firefox "$file"; }; then
+    [[ $1 == --remove ]] || echo "smooth fullscreen: left $file alone, it is a link or someone else's" >&2
+  elif [[ $1 == --remove ]]; then
+    rm -f "$file"
+  else
+    [[ -f $file && $(<"$file") == "$host_firefox" ]] || { mkdir -p "$folder" && write "$file" "$host_firefox" || echo "smooth fullscreen: could not write $file" >&2; }
+  fi
+fi
+[[ $1 == --remove ]] || hyprctl eval "dofile([[$here/hyprland.lua]])" >/dev/null

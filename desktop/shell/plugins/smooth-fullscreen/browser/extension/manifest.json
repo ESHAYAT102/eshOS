@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "eshOS Smooth Fullscreen",
+  "version": "1.4.0",
+  "description": "Videos grow to fullscreen and back in one movement, drawn by the desktop.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoPlP5a9hjZPSDO2wVhJWfP+TylWRwi9Yk1MFlLIPpSGaLQiUXfF4Lx2zrPP1neeppkvCDnoQq4FWCsdIKJA4bEW2fbVUv16lnvJiTqMt8nR6GLmICpzaxdOpXRdZDhWb2XdGMzfk9uW69Ef6QkdUy74XkuviNCcjEotFSt2tMaOvVrUNuvuReEJM7jFylpE33HlFEFIqz2sFgwZ9BPjHEC/z6BdjjKFgFIyb0yIIZjKyhZwedBBHpmRIAMg+Ntfix2kxlII5e+y9y3km1b8hDTscybCZMBKb8MUYX2nQ7iRP/yxtyn2wxDvmeQ4Z59ZuqYMoShUnfRcilAM1Tu4fkwIDAQAB",
+  "permissions": [
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "fullscreen.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}

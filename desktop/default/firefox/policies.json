@@ -2,6 +2,13 @@
   "policies": {
     "DisableAppUpdate": true,
     "DontCheckDefaultBrowser": true,
+    "ExtensionSettings": {
+      "smooth-fullscreen@beyonddreadful.github.io": {
+        "installation_mode": "normal_installed",
+        "install_url": "file:///usr/share/eshos/shell/plugins/smooth-fullscreen/smooth-fullscreen-firefox.xpi",
+        "updates_disabled": true
+      }
+    },
     "Preferences": {
       "apz.overscroll.enabled": {
         "Value": true,
