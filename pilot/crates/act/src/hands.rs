@@ -190,6 +190,10 @@ impl Act<'_> {
             Command::Window(shape, name) => self.shape(*shape, name.as_deref()),
             Command::Scratchpad(show) => self.scratchpad(*show),
             Command::System(action) => self.system(*action),
+            Command::Os(args) => {
+                let launch = |line: &[String]| self.launch(line);
+                crate::os::Run { launch: &launch, cancel: self.cancel }.run(args)
+            }
             Command::Workspace(which) => {
                 let to = match which.as_str() {
                     "next" => "m+1",

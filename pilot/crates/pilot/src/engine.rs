@@ -70,6 +70,8 @@ pub enum Ran {
     Say(String),
     Ask(String),
     Done(String),
+    /// What the model asked to be told.
+    Note(String),
     Nothing,
 }
 
@@ -416,10 +418,18 @@ impl Engine {
             let before = session.screen.clone();
             let mut report = String::new();
             let mut ran = 0;
+            let mut found = String::new();
             for (n, line) in lines.lines().enumerate() {
                 match session.line(line) {
                     Ok(Ran::Nothing | Ran::Look) => {}
-                    Ok(Ran::Did(_)) => ran += 1,
+                    Ok(Ran::Did(text)) => {
+                        ran += 1;
+                        // What eshOS did is not visible on the screen.
+                        if line.trim_start().starts_with("os ") {
+                            found += &format!("{text}\n");
+                        }
+                    }
+                    Ok(Ran::Note(text)) => found += &format!("{text}\n"),
                     Ok(Ran::Say(text) | Ran::Ask(text) | Ran::Done(text)) => {
                         session.update(|ui| ui.step = text);
                     }
@@ -436,6 +446,7 @@ impl Engine {
             if report.is_empty() {
                 report = format!("Ran {ran}.\n");
             }
+            report = found + &report;
             if session.cancel.stopped() {
                 return report;
             }
@@ -601,6 +612,9 @@ impl Session<'_> {
             Some(Command::Say(text)) => return Ok(Ran::Say(text)),
             Some(Command::Ask(text)) => return Ok(Ran::Ask(text)),
             Some(Command::Done(text)) => return Ok(Ran::Done(text)),
+            Some(Command::Os(args)) if args.first().is_some_and(|a| a == "find") => {
+                return Ok(Ran::Note(format!("eshOS actions:\n{}", pilot_act::os::search(&args[1..].join(" "), 12).join("\n"))));
+            }
             Some(command) => command,
         };
         let begun = Instant::now();
@@ -617,8 +631,10 @@ impl Session<'_> {
             return Err(Fail::Error("Do not wait any longer. Finish with done and say what is still going on.".into()));
         }
         // Checked and done with the keyboard in the app, not on the island.
+        // eshOS's own actions use neither, and the person may have to type a password.
         let engine = self.engine;
-        let hold = || if waits { Ok(None) } else { engine.keyboard(|| !self.cancel.stopped()).map(Some) };
+        let hands_free = waits || matches!(command, Command::Os(_));
+        let hold = || if hands_free { Ok(None) } else { engine.keyboard(|| !self.cancel.stopped()).map(Some) };
         let mut keys = hold()?;
         if self.cancel.stopped() { return Err(Fail::Stopped); }
         let _side = if self.quiet {

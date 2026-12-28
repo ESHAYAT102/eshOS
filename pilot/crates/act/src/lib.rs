@@ -6,6 +6,7 @@ mod grammar;
 mod hands;
 mod input;
 mod keys;
+pub mod os;
 mod paste;
 mod shell;
 mod words;
@@ -106,6 +107,7 @@ pub fn describe(cmd: &Command, screen: &Screen) -> String {
         Command::Close(name) => format!("Closing {}", window(name)),
         Command::Wait(_) => "Waiting for the screen".into(),
         Command::WaitText(text, _) => format!("Waiting for {text}"),
+        Command::Os(args) => format!("eshOS: {}", args.join(" ")),
         Command::Volume(_) => "Changing the volume".into(),
         Command::Mute(true) => "Muting".into(),
         Command::Mute(false) => "Turning the sound on".into(),

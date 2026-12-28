@@ -267,3 +267,11 @@ limited set of valid plans. It does not execute the model's reply.
 
 The instant command phrases, action checks and accessibility action ordering
 draw on Freefall (MIT). See `desktop/root/usr/share/licenses/eshos-pilot/Freefall`.
+
+## eshOS actions
+
+`os …` lines (`crates/act/src/os.rs`) run eshOS's own features. The catalogue is
+read from the menu and the `# eshos:` headers in `bin/`. Privileged steps run
+with no terminal, so `sudo` shows the island's password box; Pilot reads only
+the exit status. Success is reported once the effect is verified, where there is
+a state to check.

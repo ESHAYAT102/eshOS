@@ -148,3 +148,23 @@ fn left_to_the_model() {
         assert_eq!(lines(said, &Small(false)), None, "{said}");
     }
 }
+
+#[test]
+fn eshos_features_need_no_model() {
+    let os = |said: &str| super::os(said).map(|l| l.join(" ; "));
+    for (said, line) in [
+        ("set a reminder for 3 minutes", "os remind 3"),
+        ("Set a timer for three minutes.", "os remind 3"),
+        ("5 minute timer", "os remind 5"),
+        ("remind me in an hour to Call Mum and Dad", "os remind 60 \"Call Mum and Dad\""),
+        ("remind me to stretch in 10 minutes", "os remind 10 \"stretch\""),
+        ("install ripgrep", "os install ripgrep"),
+        ("uninstall steam", "os remove steam"),
+        ("turn off passwordless sudo", "os sudo off"),
+    ] {
+        assert_eq!(os(said).as_deref(), Some(line), "{said}");
+    }
+    for said in ["remove this line", "install it", "set a reminder for tomorrow", "how do I install ripgrep", "don't turn off wifi"] {
+        assert_eq!(os(said), None, "{said}");
+    }
+}

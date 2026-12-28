@@ -43,6 +43,13 @@ refresh_indicator() {
 }
 
 open_interactive() {
+  local try view
+  # On the island. `show` toggles, so a second try reopens it if it was open.
+  for try in 1 2; do
+    view=$(eshos-shell guilhermerisu.island show reminder 2>/dev/null) || break
+    [[ $view == reminder ]] && return 0
+  done
+  # Without the island, its own box.
   eshos-shell shell summon eshos.reminders "{}"
 }
 

@@ -20,6 +20,9 @@ move w2 screen         to the other screen; workspace numbers are per screen
 fullscreen on | fullscreen off | float on | float off | swap left | resize bigger | scratchpad show | scratchpad hide
 system lock | system screenshot | system settings | system launcher | system clipboard | system emoji | system nightlight on | system dnd off
 system sleep | system restart | system shutdown | system logout
+os remind 3 "tea" | os remind show | os remind clear | os install jq | os remove jq | os sudo on 15 | os sudo off
+os wifi off | os bluetooth on | os theme "nord" | os font "Hack" | os power balanced | os record start | os record stop
+os find night light | os trigger.toggle.nightlight-on
 wait 500 | wait "text" 5
 volume 40 | volume up | mute | brightness up | media next
 look                   ask for a fresh read before going on
@@ -136,6 +139,8 @@ pub enum Command {
     Close(Option<String>),
     Wait(Duration),
     WaitText(String, Duration),
+    /// One of eshOS's own features, by name. See `os.rs`.
+    Os(Vec<String>),
     Volume(Level),
     Mute(bool),
     Brightness(Level),
@@ -165,6 +170,7 @@ impl Command {
             Command::Window(..) => "window",
             Command::Scratchpad(_) => "scratchpad",
             Command::System(_) => "system",
+            Command::Os(_) => "os",
             Command::Focus(_) => "focus",
             Command::Workspace(_) => "workspace",
             Command::Move(..) => "move",
@@ -184,6 +190,9 @@ impl Command {
     /// Whether the desktop may look different afterwards.
     pub fn changes(&self) -> bool {
         use Command::*;
+        if matches!(self, Os(args) if args.first().is_some_and(|a| a == "find")) {
+            return false;
+        }
         !matches!(self, Look | Say(_) | Ask(_) | Done(_) | Wait(_) | WaitText(..) | Hover(_))
     }
 }
@@ -551,6 +560,13 @@ pub fn parse_line(line: &str) -> Result<Option<Command>, String> {
             _ => return Err("scratchpad takes show or hide".into()),
         }),
         "system" => Command::System(System::parse(&words).ok_or("that is not one of eshOS's actions")?),
+        "os" => {
+            let args = crate::os::split(rest.trim());
+            if args.is_empty() {
+                return Err("os needs what to do, or os find WORDS".into());
+            }
+            Command::Os(args)
+        }
         "focus" | "switch" => {
             let what = if quoted(rest).is_some() { text(rest, "focus")? } else { plain.to_string() };
             let what = what.trim().trim_start_matches("to ").trim_matches(['[', ']']).to_string();

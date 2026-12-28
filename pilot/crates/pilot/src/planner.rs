@@ -682,13 +682,18 @@ fn follow(session: &mut Session, replies: &Receiver<Event>) -> Result<(Turn, Str
                 continue;
             }
             match session.line(&line) {
+                // What eshOS did does not show on the screen.
+                Ok(Ran::Did(text)) if line.trim_start().starts_with("os ") => {
+                    notes += &format!("`{}` worked, verified: {text}\n", line.trim());
+                }
                 Ok(Ran::Nothing | Ran::Did(_)) => {}
                 Ok(Ran::Look) => return Ok((Turn::More(notes), text)),
+                Ok(Ran::Note(found)) => return Ok((Turn::More(found), text)),
                 Ok(Ran::Say(words)) => session.say(&words),
                 Ok(Ran::Ask(words)) => return Ok((Turn::Question(words), text)),
                 Ok(Ran::Done(words)) => return Ok((Turn::Finished(words), text)),
                 Err(Fail::Error(why)) => {
-                    notes = format!("`{}` failed: {why}\nLines after it did not run.\n", line.trim());
+                    notes += &format!("`{}` failed: {why}\nLines after it did not run.\n", line.trim());
                     return Ok((Turn::More(notes), text));
                 }
                 Err(other) => return Err(other),

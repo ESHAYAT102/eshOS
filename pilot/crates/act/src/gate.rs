@@ -460,6 +460,10 @@ impl Case<'_> {
                 };
                 Some(ask("Close this window?", detail, "Close"))
             }
+            Command::Os(args) => {
+                let (title, action) = crate::os::risk(args)?;
+                Some(ask(&title, args.join(" "), &action))
+            }
             // Ending the session loses unsaved work.
             Command::System(action) => {
                 let (title, action) = match action {

@@ -30,6 +30,10 @@ pub fn lines(request: &str, around: &dyn Around) -> Option<Vec<String>> {
     {
         return one(format!("open {a}"));
     }
+    // Before splitting: a reminder's words may hold "and".
+    if let Some(found) = os(&text) {
+        return Some(found);
+    }
     // Typed text may hold "and", and capitals that matter: it is never split.
     if let Some(one) = typing(&text) {
         return Some(one);
@@ -81,6 +85,122 @@ pub fn lines(request: &str, around: &dyn Around) -> Option<Vec<String>> {
         return None;
     }
     (!all.is_empty()).then_some(all)
+}
+
+/// eshOS's own features asked for plainly: `os …` lines, done without a model.
+fn os(text: &str) -> Option<Vec<String>> {
+    let low = text.to_lowercase();
+    let low = low.trim_end_matches(['.', '!', '?']);
+    if let Some(found) = reminder(text.trim_end_matches(['.', '!', '?']), low) {
+        return Some(found);
+    }
+    let line = match low {
+        "cancel reminders" | "cancel all reminders" | "cancel my reminders" | "clear reminders" | "clear all reminders" | "clear my reminders" | "cancel the reminder" | "cancel the timer" => "os remind clear",
+        "show reminders" | "show my reminders" | "show timers" | "show my timers" | "list reminders" => "os remind show",
+        "enable passwordless sudo" | "turn on passwordless sudo" | "passwordless sudo on" => "os sudo on",
+        "disable passwordless sudo" | "turn off passwordless sudo" | "passwordless sudo off" => "os sudo off",
+        "turn on wifi" | "turn wifi on" | "turn on wi-fi" | "turn wi-fi on" | "enable wifi" | "enable wi-fi" | "wifi on" => "os wifi on",
+        "turn off wifi" | "turn wifi off" | "turn off wi-fi" | "turn wi-fi off" | "disable wifi" | "disable wi-fi" | "wifi off" => "os wifi off",
+        "turn on bluetooth" | "turn bluetooth on" | "enable bluetooth" | "bluetooth on" => "os bluetooth on",
+        "turn off bluetooth" | "turn bluetooth off" | "disable bluetooth" | "bluetooth off" => "os bluetooth off",
+        "start screen recording" | "start a screen recording" | "record my screen" | "record the screen" | "start recording my screen" => "os record start",
+        "stop screen recording" | "stop the screen recording" | "stop recording my screen" | "stop the recording" => "os record stop",
+        "performance mode" | "switch to performance mode" => "os power performance",
+        "balanced mode" | "switch to balanced mode" => "os power balanced",
+        "power saver mode" | "turn on power saver" | "switch to power saver" => "os power power-saver",
+        _ => "",
+    };
+    if !line.is_empty() {
+        return one(line.to_string());
+    }
+    let plain = |name: &str| !name.is_empty() && name.split(' ').count() == 1 && !["it", "this", "that", "them", "all", "everything", "updates"].contains(&name);
+    if let Some(name) = low.strip_prefix("install ") {
+        let name = name.strip_prefix("the package ").unwrap_or(name);
+        let name = name.strip_suffix(" package").map_or(name, |n| n.strip_prefix("the ").unwrap_or(n));
+        return plain(name).then(|| vec![format!("os install {name}")]);
+    }
+    if let Some(name) = low.strip_prefix("uninstall ") {
+        return plain(name).then(|| vec![format!("os remove {name}")]);
+    }
+    if let Some(name) = low.strip_prefix("remove the ").and_then(|r| r.strip_suffix(" package")) {
+        return plain(name).then(|| vec![format!("os remove {name}")]);
+    }
+    let theme = low.strip_prefix("set the theme to ").or_else(|| low.strip_prefix("change the theme to ")).or_else(|| low.strip_prefix("set theme to "));
+    theme.map(|name| vec![format!("os theme \"{}\"", name.replace('"', ""))])
+}
+
+/// "set a reminder for 3 minutes to check the oven", "5 minute timer", "remind me to call in an hour".
+fn reminder(text: &str, low: &str) -> Option<Vec<String>> {
+    // Byte positions are shared with `text`, whose capitals the message keeps.
+    if low.len() != text.len() {
+        return None;
+    }
+    let mut rest = low;
+    for verb in ["set ", "create ", "add ", "start ", "make ", "give me "] {
+        rest = rest.strip_prefix(verb).unwrap_or(rest);
+    }
+    for article in ["a ", "an ", "another "] {
+        rest = rest.strip_prefix(article).unwrap_or(rest);
+    }
+    let minutes = |amount: &str, unit: &str| -> Option<u32> {
+        let each = match unit {
+            "minute" | "minutes" | "min" | "mins" => 1,
+            "hour" | "hours" => 60,
+            _ => return None,
+        };
+        let count = match amount {
+            "a" | "an" | "one" => 1,
+            "half an" if each == 60 => return Some(30),
+            other => number(other)?,
+        };
+        u32::try_from(count).ok().filter(|n| *n > 0)?.checked_mul(each)
+    };
+    // How long, from the start of `s`: the minutes and what follows.
+    let long = |s: &str| -> Option<(u32, usize)> {
+        let words: Vec<&str> = s.splitn(4, ' ').collect();
+        let pair = |n: usize| -> Option<(u32, usize)> {
+            let amount = words.get(..n)?.join(" ");
+            let unit = words.get(n)?;
+            Some((minutes(&amount, unit)?, amount.len() + 1 + unit.len()))
+        };
+        pair(1).or_else(|| pair(2))
+    };
+    let message_after = |tail: &str| -> Option<String> {
+        if tail.trim().is_empty() {
+            return Some(String::new());
+        }
+        let tail_low = tail.trim_start();
+        ["to ", "about ", "that says ", "saying ", "called ", "for "]
+            .iter()
+            .find_map(|cue| tail_low.strip_prefix(cue))
+            .map(|m| text[text.len() - m.len()..].to_string())
+    };
+    let line = |n: u32, message: String| {
+        let message = message.replace(['"', '”', '“', '\n'], " ");
+        let message = message.trim();
+        one(if message.is_empty() { format!("os remind {n}") } else { format!("os remind {n} \"{message}\"") })
+    };
+    // "reminder for 3 minutes …", "remind me in 3 minutes …"
+    for head in ["reminder for ", "reminder in ", "timer for ", "timer of ", "alarm for ", "alarm in ", "reminder of ", "remind me in ", "remind me after "] {
+        if let Some(after) = rest.strip_prefix(head) {
+            let (n, used) = long(after)?;
+            return line(n, message_after(&after[used..])?);
+        }
+    }
+    // "3 minute timer"
+    if let Some((n, used)) = long(rest) {
+        let tail = rest[used..].strip_prefix(" timer").or_else(|| rest[used..].strip_prefix(" reminder"))?;
+        return line(n, message_after(tail)?);
+    }
+    // "remind me to call mum in 10 minutes"
+    let after = rest.strip_prefix("remind me to ")?;
+    let at = after.rfind(" in ")?;
+    let (n, used) = long(&after[at + 4..])?;
+    if at + 4 + used != after.len() {
+        return None;
+    }
+    let start = text.len() - after.len();
+    line(n, text[start..start + at].to_string())
 }
 
 fn split(text: &str) -> Vec<String> {
