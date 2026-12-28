@@ -1,0 +1,35 @@
+/* The eshOS theme's colors for GTK apps. libadwaita reads the names below, and
+   so does the adw-gtk3 theme for GTK 3. Written on every theme switch. */
+@define-color accent_color {{ accent }};
+@define-color accent_bg_color {{ accent }};
+@define-color accent_fg_color {{ background }};
+@define-color window_bg_color {{ background }};
+@define-color window_fg_color {{ foreground }};
+@define-color view_bg_color {{ background }};
+@define-color view_fg_color {{ foreground }};
+@define-color headerbar_bg_color {{ dark_background }};
+@define-color headerbar_fg_color {{ foreground }};
+@define-color headerbar_backdrop_color {{ background }};
+@define-color sidebar_bg_color {{ dark_background }};
+@define-color sidebar_fg_color {{ foreground }};
+@define-color sidebar_backdrop_color {{ dark_background }};
+@define-color secondary_sidebar_bg_color {{ dark_background }};
+@define-color secondary_sidebar_fg_color {{ foreground }};
+@define-color card_bg_color {{ lighter_background }};
+@define-color card_fg_color {{ foreground }};
+@define-color dialog_bg_color {{ lighter_background }};
+@define-color dialog_fg_color {{ foreground }};
+@define-color popover_bg_color {{ lighter_background }};
+@define-color popover_fg_color {{ foreground }};
+@define-color destructive_color {{ red }};
+@define-color destructive_bg_color {{ red }};
+@define-color destructive_fg_color {{ background }};
+@define-color success_color {{ green }};
+@define-color warning_color {{ yellow }};
+@define-color error_color {{ red }};
+@define-color theme_bg_color {{ background }};
+@define-color theme_fg_color {{ foreground }};
+@define-color theme_base_color {{ background }};
+@define-color theme_text_color {{ foreground }};
+@define-color theme_selected_bg_color {{ accent }};
+@define-color theme_selected_fg_color {{ background }};

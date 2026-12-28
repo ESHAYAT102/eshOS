@@ -96,6 +96,7 @@ ttf-jetbrains-mono-nerd
 ttf-cascadia-code-nerd
 woff2-font-awesome
 gnome-themes-extra
+adw-gtk-theme
 adwaita-cursors
 adwaita-fonts
 

@@ -25,13 +25,48 @@ set_if_changed() {
   gsettings set org.gnome.desktop.interface "$key" "$value"
 }
 
+# adw-gtk3 is Adwaita for GTK 3 that takes the theme's colors.
+gtk3=Adwaita
+[[ -d /usr/share/themes/adw-gtk3 ]] && gtk3=adw-gtk3
 if [[ $mode == "light" ]]; then
   set_if_changed color-scheme "prefer-light"
-  set_if_changed gtk-theme "Adwaita"
+  set_if_changed gtk-theme "$gtk3"
 else
   set_if_changed color-scheme "prefer-dark"
-  set_if_changed gtk-theme "Adwaita-dark"
+  if [[ $gtk3 == "Adwaita" ]]; then
+    set_if_changed gtk-theme "Adwaita-dark"
+  else
+    set_if_changed gtk-theme "adw-gtk3-dark"
+  fi
 fi
 
-# Every theme uses eshOS's icons.
+# GTK apps take the theme's colors from the user's gtk.css, which imports the
+# rendered file. The user's own rules come after it and still win.
+import='@import url("../../.local/state/eshos/current/theme/gtk.css");'
+# What eshOS used to ship there: a fixed mauve that would override every theme.
+old3='/* Mauve in place of the blue accent. */
+@define-color theme_selected_bg_color #cba6f7;
+@define-color theme_selected_fg_color #1e1e2e;
+*:selected { background-color: #cba6f7; color: #1e1e2e; }'
+old4='/* Mauve in place of the blue accent. */
+@define-color accent_color #cba6f7;
+@define-color accent_bg_color #cba6f7;
+@define-color accent_fg_color #1e1e2e;
+:root {
+  --accent-color: #cba6f7;
+  --accent-bg-color: #cba6f7;
+  --accent-fg-color: #1e1e2e;
+}'
+for version in 3.0 4.0; do
+  css="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-$version/gtk.css"
+  mkdir -p "${css%/*}"
+  content=$(cat "$css" 2>/dev/null)
+  [[ $content == *"$import"* ]] && continue
+  [[ $version == "3.0" ]] && old=$old3 || old=$old4
+  content=${content/"$old"/}
+  content=${content#$'\n'}
+  # An @import has to come before any rule.
+  printf '%s\n' "$import${content:+$'\n'$content}" >"$css"
+done
+
 set_if_changed icon-theme "MacOS Icons"
