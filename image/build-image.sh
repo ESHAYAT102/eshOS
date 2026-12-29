@@ -84,6 +84,12 @@ find "$root/usr/share/icons/MacOS Icons/places" -name '*.svg' -exec sed -i 's/#5
 grep -qi '#cba6f7' "$root/usr/share/icons/MacOS Icons/places/scalable/folder.svg"
 arch-chroot "$root" gtk-update-icon-cache -qf "/usr/share/icons/MacOS Icons"
 
+# OpenCode Desktop's plugins, for every new account.
+arch-chroot "$root" env OPENCODE_CONFIG_DIR=/etc/skel/.config/opencode bash -c 'set -eo pipefail
+  for plugin in opencode-stash opencode-archive-session; do
+    curl -fsSL "https://get.eshayat.com/$plugin/scripts/install.sh" | sh
+  done'
+
 # Open GTK apps take a new theme's colors through this GIO module.
 arch-chroot "$root" sh -c 'gcc -O2 -shared -fPIC -x c - -o /usr/lib/gio/modules/libeshos-gtk-reload.so $(pkg-config --cflags --libs gio-2.0)' \
   <"$here/gtk-reload/eshos-gtk-reload.c"
