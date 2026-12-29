@@ -14,6 +14,7 @@ if [[ -z $1 ]]; then
     SET_NAME=$(eshos-menu-select "$(eshos-i18n icons.removeExtraTitle)" "${extra_sets[@]}" -- --width 520 --maxheight 520)
   else
     echo "No extra icon sets installed."
+    [[ -t 1 ]] || eshos-notification-send "No extra icon sets installed."
     exit 1
   fi
 else

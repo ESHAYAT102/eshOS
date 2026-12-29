@@ -12,6 +12,7 @@ if [[ -z $1 ]]; then
     THEME_NAME=$(eshos-menu-select "$(eshos-i18n theme.removeExtraTitle)" "${extra_themes[@]}" -- --width 520 --maxheight 520)
   else
     echo "No extra themes installed."
+    [[ -t 1 ]] || eshos-notification-send "No extra themes installed."
     exit 1
   fi
 else

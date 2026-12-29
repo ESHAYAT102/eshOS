@@ -34,6 +34,7 @@ if (( $# == 0 )); then
     APP_NAME=$(eshos-menu-select "$(eshos-i18n tui.selectRemove)" "${SORTED_TUIS[@]}" -- --width 520 --maxheight 520)
   else
     echo "No TUIs to remove."
+    [[ -t 1 ]] || eshos-notification-send "No TUIs to remove."
     exit 1
   fi
 else

@@ -50,7 +50,15 @@ payload=$(jq -nc \
     + (if ($width | length) > 0 then { width: ($width | tonumber? // 0 | trunc) } else {} end)
   ')
 
-eshos-shell shell summon eshos.menu "$payload" >/dev/null
+reply=$(eshos-shell shell summon eshos.menu "$payload") || exit 2
+
+# The old menu is off where the island has replaced it: ask on the island.
+if [[ $reply != ok ]]; then
+  source "$ESHOS_PATH/default/notch-bin/notch-lib.sh"
+  : >"$work_dir/in"
+  island_answer "$prompt" "$work_dir" "gum input --header $(printf '%q' "$prompt")"
+  exit
+fi
 
 while [[ ! -e $done_file ]]; do
   sleep 0.05

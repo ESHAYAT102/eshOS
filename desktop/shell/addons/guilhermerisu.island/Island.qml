@@ -575,6 +575,18 @@ Item {
     }
     // An addon's pane in Settings (System Stats, Agents, Displays); again, while it's
     // showing, closes Settings (see SettingsView).
+    // For eshos-menu: the same route again closes it.
+    function toggleMenu(route: string): string {
+      var wanted = String(route || "root")
+      if (root.view !== "menu") return openMenu(wanted)
+      var same = root.menuRoute === wanted
+      root.view = "rest"
+      return same ? root.view : openMenu(wanted)
+    }
+    function closeMenu(): string {
+      if (root.view === "menu") root.view = "rest"
+      return root.view
+    }
     function addonSettings(id: string): string {
       var addon = root.addons.root(id)
       var pages = addon ? addon.settingsPages || [] : []

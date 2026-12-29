@@ -13,11 +13,11 @@ usage() {
 Usage:
   eshos transcode [--path path] [input] [format] [resolution]
 
-With no input, pick a picture or video from ~/Pictures and ~/Videos,
-or only from --path when provided. Then pick the output format and resolution.
+With no input, pick a picture or video in the file picker, opened in --path
+when provided. Then pick the output format and resolution.
 
 Options:
-  --path path  Limit interactive fuzzy file selection to this path
+  --path path  Open the file picker in this folder
 
 Formats:
   Pictures: jpg, png
@@ -163,10 +163,11 @@ main() {
   input="${positional[0]:-}"
   format="${positional[1]:-}"
   resolution="${positional[2]:-}"
-  search_path="${search_path:-$HOME/Pictures:$HOME/Videos}"
 
   if [[ -z $input ]]; then
-    input=$(eshos-menu-file "$(eshos-i18n transcode.pickInput)" "$search_path" "jpg jpeg png webp gif heic avif mp4 mov m4v mkv webm avi")
+    # The file picker, not a list of names: folders and previews make a file easy to find.
+    input=$(eshos-file-select --title "$(eshos-i18n transcode.pickInput)" --extensions "jpg jpeg png webp gif heic avif mp4 mov m4v mkv webm avi" \
+      ${search_path:+--folder "$search_path"})
   fi
 
   [[ -n $input ]] || return 1

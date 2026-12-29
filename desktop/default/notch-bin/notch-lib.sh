@@ -26,3 +26,30 @@ title() {
       ;;
   esac
 }
+
+# island_answer <title> <folder> <command>: runs a command that asks something,
+# such as fzf or gum, with the island drawing the question. The command reads
+# <folder>/in and its answer is printed. Fails when nothing was picked.
+island_answer() {
+  local title=$1 dir=$2 line reply=1 checks=0
+  rm -f "$dir/out" "$dir/status"
+  line="$3 <$(printf '%q' "$dir/in") >$(printf '%q' "$dir/out"); echo \$? >$(printf '%q' "$dir/status")"
+
+  if [[ -n ${NOTCH_DIR:-} ]]; then
+    bash -c "$line"
+  else
+    # The island takes one command at a time: the last may still be closing.
+    for _ in {1..30}; do
+      eshos-notch --title "$title" "$line" && { reply=0; break; }
+      sleep 0.1
+    done
+    (( reply == 0 )) || { eshos-notification-send "$title" "The island is busy. Try again when it is free."; return 1; }
+    while [[ ! -s $dir/status ]]; do
+      sleep 0.05
+      # Closed without an answer: do not wait for ever.
+      (( ++checks % 20 )) || [[ $(eshos-shell eshos.terminal status 2>/dev/null) == running || -s $dir/status ]] || return 1
+    done
+  fi
+
+  [[ $(<"$dir/status") == 0 && -s $dir/out ]] && cat "$dir/out"
+}

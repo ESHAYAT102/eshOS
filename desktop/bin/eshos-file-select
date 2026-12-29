@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 
 # eshos:summary=Pick files with the desktop file chooser
-# eshos:args=[--title <title>] [--multiple] [--directory] [--extensions "<ext ext...>"]
+# eshos:args=[--title <title>] [--multiple] [--directory] [--extensions "<ext ext...>"] [--folder <dir>]
 # eshos:examples=eshos file select --title "Send with Tailscale" --multiple | eshos file select --title "Pick image" --extensions "png svg" | eshos file select --title "Share folder" --directory
 
 # Python rather than bash, alone among the commands here, because the portal
@@ -49,6 +49,7 @@ def main():
     parser.add_argument("--title", default=None)
     parser.add_argument("--multiple", action="store_true")
     parser.add_argument("--directory", action="store_true")
+    parser.add_argument("--folder", default=None)
     parser.add_argument("--extensions", default="")
     args, unknown = parser.parse_known_args()
 
@@ -92,6 +93,9 @@ def main():
         "handle_token": GLib.Variant("s", token),
         "multiple": GLib.Variant("b", args.multiple),
     }
+
+    if args.folder:
+        options["current_folder"] = GLib.Variant("ay", os.fsencode(os.path.abspath(args.folder)) + b"\0")
 
     if args.directory:
         options["directory"] = GLib.Variant("b", True)

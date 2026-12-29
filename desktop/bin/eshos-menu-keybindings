@@ -864,6 +864,8 @@ elif [[ ${1:-} == "--records" ]]; then
   output_binding_records
 elif [[ ${1:-} == "--dispatch" ]]; then
   dispatch_binding "${2:-}" "${3:-}"
+elif eshos-shell guilhermerisu.island show keybinds >/dev/null 2>&1; then
+  :
 elif eshos-shell shell toggle eshos.menu '{"mode":"keybindings"}' >/dev/null 2>&1; then
   :
 else
