@@ -159,4 +159,13 @@ fi
 # reappears on the new shell. Answered invitations have already exited
 # and been collected, so the glob no longer matches them.
 systemctl --user try-restart 'eshos-*-invitation.service' 2>/dev/null || true
+
+# The notch launcher returns as soon as it schedules this restart. Only this
+# process knows when the new shell is ready to display the update result.
+if [[ ${1:-} == --update-finished ]]; then
+  for attempt in {1..50}; do
+    [[ $(ESHOS_PATH="$session_eshos_path" eshos-shell caelestia.island updateFinished 2>/dev/null) == ok ]] && break
+    sleep 0.2
+  done
+fi
 exit 0

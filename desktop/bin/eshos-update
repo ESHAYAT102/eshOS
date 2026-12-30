@@ -66,17 +66,9 @@ eshos-hook post-update
 # terminal this runs in may be a child of the shell being restarted.
 restart_shell() {
   printf '\nRestarting the shell...\n'
-  setsid -f bash -c '
-    eshos-restart-shell || exit
-    if (( $1 == 0 )); then
-      # The island registers after the shell answers its first ping.
-      export ESHOS_PATH=${ESHOS_PATH:-/usr/share/eshos}
-      for attempt in {1..25}; do
-        [[ $(eshos-shell caelestia.island updateFinished) == ok ]] && break
-        sleep 0.2
-      done
-    fi
-  ' restart "$release_status" >/dev/null 2>&1 </dev/null || true
+  local -a args=()
+  if (( release_status == 0 )); then args+=(--update-finished); fi
+  setsid -f eshos-restart-shell "${args[@]}" >/dev/null 2>&1 </dev/null || true
 }
 
 if (( release_status )); then

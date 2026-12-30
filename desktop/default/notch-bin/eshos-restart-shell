@@ -7,5 +7,5 @@ systemd-run --user --collect --quiet \
   --setenv=ESHOS_PATH="$ESHOS_PATH" \
   --setenv=HYPRLAND_INSTANCE_SIGNATURE="${HYPRLAND_INSTANCE_SIGNATURE:-}" \
   --setenv=WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" \
-  bash -c 'for ((i = 0; i < 900; i++)); do [[ -e $1/status || ! -d $1 ]] && break; sleep 1; done; sleep 8; exec "$2"' \
-  _ "$NOTCH_DIR" "$real" && echo "The notch restarts once this has finished."
+  bash -c 'for ((i = 0; i < 900; i++)); do [[ -e $1/status || ! -d $1 ]] && break; sleep 1; done; sleep 8; shift; exec "$@"' \
+  _ "$NOTCH_DIR" "$real" "$@" && echo "The notch restarts once this has finished."

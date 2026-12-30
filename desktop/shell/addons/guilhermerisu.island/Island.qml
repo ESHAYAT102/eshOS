@@ -733,6 +733,7 @@ Item {
 
         readonly property bool isEffectivelyHidden: (root.barHidden || autoHideCondition)
           && (root.view === "rest" || hasScreensaver)
+          && !(root.updateResult && root.downloadDone && !hasScreensaver && !root.barHidden && !root.forceHidden)
           && !root.pilotStopPill
           && !(root.addons.ongoing && root.addons.ongoing.revealIsland === true)
 
