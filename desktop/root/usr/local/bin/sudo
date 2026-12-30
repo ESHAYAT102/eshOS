@@ -46,7 +46,13 @@ for argument in "$@"; do
   esac
 done
 
-if notch; then
+if [[ -n ${SSH_CONNECTION:-} ]]; then
+  bridge=/usr/lib/eshos/ssh-island
+  if [[ -n ${SSH_TTY:-} && -x $bridge && ${ESHOS_ISLAND_ID:-} =~ ^[a-f0-9]{32}$ &&
+        -S /tmp/eshos-$ESHOS_ISLAND_ID && -O /tmp/eshos-$ESHOS_ISLAND_ID ]]; then
+    SUDO_ASKPASS=$bridge exec "$real" -A "$@"
+  fi
+elif notch; then
   SUDO_ASKPASS=$askpass exec "$real" -A "$@"
 fi
 exec "$real" "$@"

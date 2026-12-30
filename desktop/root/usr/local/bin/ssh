@@ -1,0 +1,19 @@
+#!/bin/bash
+# Only interactive desktop logins. Leave transports (git, scp, rsync),
+# commands, forwarding and custom SSH options entirely to OpenSSH.
+plain() { exec /usr/bin/ssh "$@"; }
+bridge=/usr/lib/eshos/ssh-island
+[[ -t 0 && -t 1 && -n ${WAYLAND_DISPLAY:-} && -d ${XDG_RUNTIME_DIR:-} &&
+   -z ${SSH_CONNECTION:-} && -x $bridge ]] || plain "$@"
+login() {
+  while (( $# > 1 )); do
+    case $1 in
+      -p|-i|-l|-J) shift 2 ;;
+      -t|-4|-6|-A|-a|-X|-x|-Y|-C|-p?*|-i?*|-l?*|-J?*) shift ;;
+      *) return 1 ;;
+    esac
+  done
+  [[ $# == 1 && $1 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@:-]*$ ]]
+}
+login "$@" || plain "$@"
+exec "$bridge" --login "$@"

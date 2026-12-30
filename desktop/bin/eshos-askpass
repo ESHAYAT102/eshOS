@@ -22,6 +22,19 @@ parent=$PPID
 # What sudo is running, as the label.
 cmdline=$(tr '\0' ' ' < "/proc/$parent/cmdline" 2>/dev/null | sed -E 's/^(\S*\/)?sudo( +-[A-Za-z-]+)* +//; s/ +$//')
 label="sudo ${cmdline:-}"
+remote=false
+if [[ $prompt == --ssh-island && ${2:-} =~ ^[a-zA-Z0-9_.@:-]+$ ]]; then
+  remote=true
+  transport=SSH
+  [[ ${3:-} == Mosh ]] && transport=Mosh
+  label="$transport · $2 · remote sudo password"
+fi
+# Local and SSH requests share one island field.
+exec 8>"$dir/askpass.lock"
+if ! flock -n 8; then
+  $remote && exit 75
+  ask_terminal
+fi
 seq=$(( $(date +%s%N) / 1000000 % 2000000000 ))
 
 publish() {  # publish <active> <error>
@@ -55,7 +68,7 @@ for _ in $(seq 1 20); do
   if jq -e --argjson s "$seq" '.seq == $s and .action == "ack"' "$reply" >/dev/null 2>&1; then answered=true; break; fi
   sleep 0.05
 done
-$answered || { trap - EXIT; publish false false; ask_terminal; }
+$answered || { trap - EXIT; publish false false; $remote && exit 75; ask_terminal; }
 
 # Wait for the answer (10 minutes at most).
 for _ in $(seq 1 6000); do

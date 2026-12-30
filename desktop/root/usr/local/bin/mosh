@@ -1,0 +1,11 @@
+#!/bin/bash
+# A plain Mosh login, including "mosh -- host command ...".
+# Leave custom transports, server options and non-desktop sessions alone.
+plain() { exec /usr/bin/mosh "$@"; }
+bridge=/usr/lib/eshos/ssh-island
+[[ -t 0 && -t 1 && -n ${WAYLAND_DISPLAY:-} && -d ${XDG_RUNTIME_DIR:-} &&
+   -z ${SSH_CONNECTION:-} && -x $bridge ]] || plain "$@"
+host=${1:-}
+[[ $host != -- ]] || host=${2:-}
+[[ $host =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.@:-]*$ ]] || plain "$@"
+exec "$bridge" --mosh "$host" "$@"

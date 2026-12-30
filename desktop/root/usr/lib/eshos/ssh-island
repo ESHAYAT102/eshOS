@@ -1,0 +1,125 @@
+#!/usr/bin/python3 -I
+"""One private OpenSSH stream-local forward per interactive desktop login."""
+import getpass
+from contextlib import contextmanager
+import os
+import re
+import secrets
+import select
+import socket
+import subprocess
+import sys
+import tempfile
+import warnings
+
+
+def ask():
+    # Invoked by sudo as the calling user. A missing bridge can fall back
+    # to this login's tty. Cancellation must never produce a second prompt.
+    key = os.environ.get("ESHOS_ISLAND_ID", "")
+    if not re.fullmatch("[0-9a-f]{32}", key):
+        return 1
+    with socket.socket(socket.AF_UNIX) as channel:
+        try:
+            channel.settimeout(6)
+            channel.connect("/tmp/eshos-" + key)
+            channel.sendall(b"sudo\n")
+            status = channel.recv(1)
+        except OSError:
+            status = b""
+        if status == b"P":
+            channel.settimeout(620)
+            stream = channel.makefile("rb")
+            status = stream.read(1)
+            if status == b"A":
+                line = stream.readline(4096)
+                if not line.endswith(b"\n"):
+                    return 1
+                sys.stdout.buffer.write(line)
+                return 0
+            if status != b"T":
+                return 1
+        if status not in (b"", b"T"):
+            return 1
+    # Never allow getpass to fall back to echoing the input.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        print(getpass.getpass("Remote sudo password: "))
+    return 0
+
+
+def respond(channel, host, session, transport):
+    channel.settimeout(2)
+    if channel.makefile("rb").readline(6) != b"sudo\n":
+        return
+    if os.tcgetpgrp(0) != os.getpgrp():
+        channel.sendall(b"T")
+        return
+    channel.sendall(b"P")
+    with subprocess.Popen(["/usr/bin/eshos-askpass", "--ssh-island", host, transport],
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE) as prompt:
+        while prompt.poll() is None:
+            if session.poll() is not None or select.select([channel], [], [], .1)[0]:
+                prompt.terminate()
+                return
+        if prompt.returncode == 0:
+            channel.sendall(b"A" + prompt.stdout.readline(4096))
+        elif prompt.returncode == 75:
+            channel.sendall(b"T")
+
+
+@contextmanager
+def connection(args, host, key, forward, mosh):
+    env = "SetEnv=ESHOS_ISLAND_ID=" + key
+    if not mosh:
+        with subprocess.Popen(["/usr/bin/ssh", "-o", env, "-R", forward, *args]) as ssh:
+            yield ssh
+        return
+
+    # Mosh closes its bootstrap SSH session before starting the UDP client.
+    # Pass only the session ID through bootstrap. Keep the forward on a
+    # separate non-interactive connection, never a second password prompt.
+    tunnel = ["/usr/bin/ssh", "-NT", "-S", "none", "-oBatchMode=yes",
+              "-oConnectTimeout=8", "-oServerAliveInterval=10",
+              "-oServerAliveCountMax=2", "-oExitOnForwardFailure=yes",
+              "-R", forward, host]
+    with subprocess.Popen(tunnel, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as ssh:
+        try:
+            cmd = ["/usr/bin/mosh", "--ssh=/usr/bin/ssh -o " + env, *args]
+            with subprocess.Popen(cmd) as client:
+                yield client
+        finally:
+            if ssh.poll() is None:
+                ssh.terminate()
+
+
+def login(args, mosh=False):
+    host = args[0] if mosh else args[-1]
+    if mosh:
+        args = args[1:]
+    key = secrets.token_hex(16)
+    with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as folder:
+        path = folder + "/ask"
+        with socket.socket(socket.AF_UNIX) as listener:
+            listener.bind(path)
+            listener.listen(1)
+            listener.settimeout(.3)
+            forward = f"/tmp/eshos-{key}:{path}"
+            with connection(args, host, key, forward, mosh) as session:
+                while session.poll() is None:
+                    try:
+                        channel, _ = listener.accept()
+                        with channel:
+                            respond(channel, host, session, "Mosh" if mosh else "SSH")
+                    except OSError:
+                        continue
+                return session.returncode
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1:2] == ["--mosh"]:
+            sys.exit(login(sys.argv[2:], mosh=True))
+        sys.exit(login(sys.argv[2:]) if sys.argv[1:2] == ["--login"] else ask())
+    except (OSError, EOFError, KeyboardInterrupt, getpass.GetPassWarning):
+        sys.exit(1)
