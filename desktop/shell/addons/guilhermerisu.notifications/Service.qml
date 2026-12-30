@@ -160,6 +160,7 @@ Item {
     var live
     try {
       live = core ? nativeRows() : (fallback ? fallback.rows : [])
+      live = live.map(row => /^omasnap$/i.test(row.app) ? Object.assign({}, row, { app: "Screenshot" }) : row)
       badPublishes = 0
     } catch (e) {
       if (++badPublishes < 3) feedDebounce.restart()
