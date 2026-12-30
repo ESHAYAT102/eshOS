@@ -24,6 +24,17 @@ Item {
 
   property string finishedTitle: ""
   property string finishedDetail: ""
+  property bool showChangelog: false
+
+  // Only the updater knows whether all steps succeeded. A released pacman
+  // lock alone doesn't tell us that.
+  function updateFinished() {
+    if (!enabled || active) return
+    showChangelog = true
+    finishedDetail = "View changelog ↗"
+    finishedTitle = "eshOS Updated"
+    finishedTimer.restart()
+  }
 
   readonly property string status: phase === "Downloading" ? (speed > 0 ? formatSpeed(speed) : "Downloading")
     : phase === "Installing" ? (count > 0 ? count + (count === 1 ? " package" : " packages") : "Installing")
@@ -54,8 +65,8 @@ Item {
 
   function start() {
     if (active) return
+    dismissFinished()
     active = true
-    finishedTitle = ""
     phase = "Syncing"
     count = 0
     removedCount = 0
@@ -176,11 +187,12 @@ Item {
 
   Timer {
     id: finishedTimer
-    interval: 6000
-    onTriggered: tracker.finishedTitle = ""
+    interval: tracker.showChangelog ? 12000 : 6000
+    onTriggered: tracker.dismissFinished()
   }
   function dismissFinished() {
     finishedTimer.stop()
     finishedTitle = ""
+    showChangelog = false
   }
 }

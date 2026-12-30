@@ -65,6 +65,19 @@ Item {
       }
       Text {
         width: parent.width
+        visible: activity.done && !activity.failed && activity.terminal.title === "Update"
+        text: "View changelog ↗"
+        color: activity.theme.accent
+        font.family: activity.theme.textFontFamily
+        font.pixelSize: activity.theme.size.callout
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: Qt.openUrlExternally("https://eshos.eshayat.com/changelog")
+        }
+      }
+      Text {
+        width: parent.width
         visible: activity.failed
         text: "It ended with code " + activity.terminal.exitCode + "."
         textFormat: Text.PlainText

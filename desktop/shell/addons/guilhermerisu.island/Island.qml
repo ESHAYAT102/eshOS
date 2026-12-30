@@ -42,7 +42,8 @@ Item {
   readonly property var pilot: addons.root("pilot")
   readonly property bool pilotStopPill: !!pilot && pilot.ongoing && pilot.pillCanStop
   readonly property bool recordingPill: resting && !pilotStopPill && settings.screenRecordingActivity && recorder.active
-  readonly property bool restingFree: resting && !pilotStopPill && !recordingPill && !addons.ongoing
+  readonly property bool updateResult: packages.showChangelog && !downloads.active && downloads.finishedName === ""
+  readonly property bool restingFree: resting && !pilotStopPill && !recordingPill && (!addons.ongoing || updateResult)
   readonly property bool downloadDone: restingFree
     && (downloads.finishedName !== "" || packages.finishedTitle !== "")
   readonly property bool downloadActive: restingFree && (downloads.active || packages.active) && !downloadDone
@@ -65,6 +66,7 @@ Item {
   Process { id: downloadOpener }
   function openDownloads() {
     if (!downloads.active && downloads.finishedName === "") {
+      if (packages.showChangelog) Qt.openUrlExternally("https://eshos.eshayat.com/changelog")
       packages.dismissFinished()
       return
     }
@@ -171,7 +173,7 @@ Item {
   // the one shown for a moment, or at rest an ongoing one's.
   readonly property var addonPill: view === "rest" && pilotStopPill ? pilot
     : view === "feedback" ? addons.pillFor(feedbackKind)
-    : resting && !recordingPill ? addons.ongoing : null
+    : resting && !recordingPill && !updateResult ? addons.ongoing : null
   onPilotStopPillChanged: if (pilotStopPill && view === "feedback") dismissFeedback()
 
   // ---------- Workspace switches ----------
@@ -562,6 +564,10 @@ Item {
   // caelestia: lockGeometry() again, for callers inside the shell.
   EshosCommons.ShellIpc {
     target: "caelestia.island"
+    function updateFinished(): string {
+      packageTracker.updateFinished()
+      return "ok"
+    }
     function lockGeometry(): string { return caelestiaIslandIpc.lockGeometry() }
   }
 

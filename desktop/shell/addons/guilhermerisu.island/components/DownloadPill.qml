@@ -24,7 +24,7 @@ IslandPill {
   pillHeight: done ? 76 : host.pillHeight
   keepsClock: !done
   // The finished file, or while downloading either side, opens it (or its
-  // folder); a finished update just goes.
+  // folder); a successful eshOS update opens the changelog.
   function clicked(mouse) {
     if (done || mouse.x < 56 || mouse.x > width - 90) host.openDownloads()
     else host.view = "controls"
@@ -211,7 +211,7 @@ IslandPill {
             + pill.folderName(pill.tracker.folder)
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        color: Qt.rgba(1, 1, 1, 0.55)
+        color: pill.packageMode && pill.packages.showChangelog ? pill.host.theme.accent : Qt.rgba(1, 1, 1, 0.55)
         font.family: pill.host.theme.textFontFamily
         font.letterSpacing: pill.host.theme.tracking(pill.host.theme.textFontFamily, pill.host.theme.size.callout)
         font.features: { "tnum": 1 }
