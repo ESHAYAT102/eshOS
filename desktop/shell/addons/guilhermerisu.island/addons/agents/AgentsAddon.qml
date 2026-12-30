@@ -18,6 +18,13 @@ Addon {
   pill: Component { AgentsPill { agents: agentsAddon } }
   ongoing: working || finished
   pillWidth: 236
+  // Agent Center: `show agent-center`, or a click on the pill.
+  views: [{ name: "agent-center", width: 520, component: centerView }]
+  function pillClicked() { host.view = "agent-center" }
+  Component {
+    id: centerView
+    AgentCenterView { agents: agentsAddon; host: agentsAddon.host; active: agentsAddon.host.view === "agent-center" }
+  }
   // Claude's orange, or the theme's accent when live activities aren't
   // colorful; amber while it waits on you.
   readonly property color ink: asking ? host.theme.system.orange

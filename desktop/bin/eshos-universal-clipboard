@@ -1,0 +1,102 @@
+#!/usr/bin/python3 -I
+# eshos:summary=Send or fetch one clipboard selection over an existing SSH connection to a Tailscale device
+# eshos:args=send|fetch [user@]device
+"""Explicit transfers only. No listener, persistent clipboard log or automatic sharing."""
+import ipaddress
+import json
+import os
+import re
+import subprocess as sp
+import sys
+
+LIMIT = 8 * 1024 * 1024
+TEXT = b"text/plain;charset=utf-8"
+PNG = b"image/png"
+
+
+def destination(spec, status):
+    user, _, host = spec.rpartition("@")
+    if user and not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_.-]*", user):
+        raise ValueError("Invalid SSH user")
+    matches = []
+    for peer in (status.get("Peer") or {}).values():
+        ips = peer.get("TailscaleIPs") or []
+        if peer.get("Online") and host and host in [peer.get("HostName"), peer.get("DNSName", "").rstrip("."), *ips]:
+            matches.append(str(ipaddress.ip_address(host if host in ips else ips[0])))
+    if len(matches) != 1 or status.get("BackendState") != "Running":
+        raise ValueError("Choose one online Tailscale peer")
+    return (user + "@" if user else "") + matches[0]
+
+
+def unlocked():
+    if sp.run(["eshos-hyprland-session-locked"], timeout=4).returncode != 1:
+        raise ValueError("Unlock both desktops first")
+
+
+def validate(packet):
+    kind, _, data = packet.partition(b"\n")
+    if not 0 < len(data) <= LIMIT:
+        raise ValueError("Clipboard must be nonempty and no larger than 8 MiB")
+    if kind == TEXT and b"\0" not in data:
+        data.decode("utf-8")
+    elif kind != PNG or not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("Expected UTF-8 text or a PNG")
+    return kind, data
+
+
+def read_clip():
+    unlocked()
+    types = sp.check_output(["wl-paste", "--list-types"], timeout=4).splitlines()
+    mime = next((t for t in (PNG, TEXT, b"text/plain", b"UTF8_STRING") if t in types), None)
+    if not mime or b"x-kde-passwordManagerHint" in types:
+        raise ValueError("Copy ordinary text or a PNG first")
+    with sp.Popen(["timeout", "6", "wl-paste", "--no-newline", "--type", mime], stdout=sp.PIPE) as reader:
+        data = reader.stdout.read(LIMIT + 1)
+        reader.stdout.close()
+        if reader.wait():
+            raise ValueError("Could not read the selection")
+    packet = (PNG if mime == PNG else TEXT) + b"\n" + data
+    validate(packet)
+    return packet
+
+
+def write_clip(packet):
+    kind, data = validate(packet)
+    unlocked()
+    sp.run(["wl-copy", "--type", kind], input=data, stdout=sp.DEVNULL, stderr=sp.DEVNULL, check=True, timeout=6)
+
+
+def main(args):
+    if args in (["receive"], ["provide"]):
+        # A noninteractive SSH session doesn't inherit the compositor environment.
+        for line in sp.check_output(["systemctl", "--user", "show-environment"], text=True, timeout=4).splitlines():
+            key, _, value = line.partition("=")
+            if key in ("WAYLAND_DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "XDG_RUNTIME_DIR"):
+                os.environ[key] = value
+        if args == ["receive"]:
+            write_clip(sys.stdin.buffer.read(LIMIT + 64))
+        else:
+            sys.stdout.buffer.write(read_clip())
+        return
+    if len(args) != 2 or args[0] not in ("send", "fetch"):
+        raise ValueError("Usage: eshos-universal-clipboard send|fetch [user@]device")
+    peer = destination(args[1], json.loads(sp.check_output(["tailscale", "status", "--json"], timeout=6)))
+    ssh = ["timeout", "20", "ssh", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+           "-oConnectTimeout=5", "-oClearAllForwardings=yes", "-oForwardAgent=no", "--", peer]
+    if args[0] == "send":
+        sp.run(ssh + ["/usr/bin/eshos-universal-clipboard receive"], input=read_clip(), check=True)
+    else:
+        unlocked()
+        with sp.Popen(ssh + ["/usr/bin/eshos-universal-clipboard provide"], stdin=sp.DEVNULL, stdout=sp.PIPE) as reader:
+            packet = reader.stdout.read(LIMIT + 64)
+            reader.stdout.close()
+            if reader.wait():
+                raise ValueError("Check the peer’s SSH access and desktop session")
+        write_clip(packet)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except (ValueError, OSError, sp.SubprocessError) as error:
+        sys.exit(str(error))

@@ -527,7 +527,7 @@ impl A11y {
             let wanted = if all { state::VISIBLE } else { state::SHOWING };
             let start = Instant::now();
             let mut nodes = match app.toolkit {
-                Toolkit::Gecko | Toolkit::Chromium => self.matched(ask, &frame, wanted, app.toolkit, w.xwayland, scale),
+                Toolkit::Gecko | Toolkit::Chromium => self.matched(ask, &frame, wanted, app.toolkit, w, scale),
                 Toolkit::Gtk4 => self.handed_over(ask, &frame, wanted, w),
                 Toolkit::Other => self.walked(ask, &frame, wanted),
             };
@@ -615,7 +615,8 @@ impl A11y {
     }
 
     /// Browsers: one question finds every showing object.
-    fn matched(&self, ask: &mut Ask, frame: &Obj, wanted: u64, toolkit: Toolkit, xwayland: bool, scale: f64) -> Vec<Node> {
+    fn matched(&self, ask: &mut Ask, frame: &Obj, wanted: u64, toolkit: Toolkit, window: &Window, scale: f64) -> Vec<Node> {
+        let xwayland = window.xwayland;
         let mut objs = objects(ask.one(matching(frame, wanted))).unwrap_or_default();
         objs.truncate(MAX_NODES);
         let fixed = self.learn(ask, &objs);
@@ -694,7 +695,7 @@ impl A11y {
             want
         });
         if toolkit == Toolkit::Chromium {
-            self.unzoom(frame, &mut nodes, scale);
+            self.unzoom(frame, &mut nodes, scale, window.rect.w);
         }
         nodes
     }
@@ -798,7 +799,7 @@ impl A11y {
     /// Chromium gives the places in a page in the screen's own pixels, but
     /// those of its buttons and tabs in scaled ones. A page is as large as
     /// what it sits in, which tells whether this version does so.
-    fn unzoom(&self, frame: &Obj, nodes: &mut [Node], scale: f64) {
+    fn unzoom(&self, frame: &Obj, nodes: &mut [Node], scale: f64, window_wide: i32) {
         let page = nodes.iter().find(|n| is_document(n.role) && n.rect.is_some_and(|r| r.w > 0 && r.h > 0));
         let Some(page) = page else { return };
         let Some(outer) = page.parent.and_then(|p| nodes[p].rect).filter(|r| r.w > 0) else { return };
@@ -807,7 +808,9 @@ impl A11y {
             let d = |a: i32, b: i32| (a as f64 / f - b as f64).abs();
             d(inner.x, outer.x) + d(inner.y, outer.y) + d(inner.w, outer.w) + d(inner.h, outer.h)
         };
-        let zoom = if off(scale) < off(1.0) { scale } else { 1.0 };
+        // An Electron app gives everything that way, what the page sits in too:
+        // then only the window's real width tells.
+        let zoom = if off(scale) < off(1.0) || in_screen_pixels(outer.w, window_wide, scale) { scale } else { 1.0 };
         self.known().zoom.insert(frame.bus.clone(), zoom);
         if zoom == 1.0 {
             return;
@@ -1454,6 +1457,12 @@ fn link(nodes: &mut [Node]) {
     }
 }
 
+/// Whether a width is in the screen's own pixels and not the desktop's points,
+/// judged against the window it fills.
+fn in_screen_pixels(wide: i32, window_wide: i32, scale: f64) -> bool {
+    scale > 1.01 && f64::from(wide) > f64::from(window_wide) * (1.0 + scale) / 2.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1485,6 +1494,14 @@ mod tests {
         assert!(reachable(role::LINK, at(10, 4000, 50), page) && reachable(role::LINK, at(10, -900, 50), page));
         assert!(!reachable(role::LINK, at(-9999, 90, 50), page) && !reachable(role::LINK, at(1000, 90, 50), page));
         assert!(!reachable(role::LINK, at(10, 90, 1), page) && reachable(role::CHECK_BOX, at(10, 90, 1), page));
+    }
+
+    #[test]
+    fn a_whole_window_in_screen_pixels_is_noticed() {
+        assert!(in_screen_pixels(1914, 1196, 1.6));
+        assert!(!in_screen_pixels(1196, 1196, 1.6));
+        assert!(!in_screen_pixels(900, 1196, 1.6));
+        assert!(!in_screen_pixels(1196, 1196, 1.0));
     }
 
     #[test]

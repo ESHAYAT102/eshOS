@@ -72,6 +72,8 @@ def session_class(base, iso_ms):
         def take(self, entry):
             kind = entry.get("type")
             payload = entry.get("payload")
+            if kind in ("session_meta", "turn_context") and isinstance(payload, dict) and payload.get("cwd"):
+                self.folder = os.path.basename(payload["cwd"])
             if kind not in ("event_msg", "response_item") or not isinstance(payload, dict):
                 return
             what = payload.get("type") or ""

@@ -515,6 +515,11 @@ ShellRoot {
     var api = pluginFirstPartyServiceApiComponent.createObject(null, {
       ownerPluginId: pluginId,
       serviceId: id,
+      _notificationReply: function(key, stamp, text) {
+        if (pluginId !== "guilhermerisu.island" || id !== "eshos.notifications" || shell.sessionLocked) return false
+        var target = service()
+        return !!target && typeof target.notificationReply === "function" && target.notificationReply(key, stamp, text)
+      },
       _setIdleEnabled: function(value) {
         var target = service()
         if (target && typeof target.setIdleEnabled === "function") target.setIdleEnabled(value)

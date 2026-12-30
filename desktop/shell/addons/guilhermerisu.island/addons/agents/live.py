@@ -36,7 +36,7 @@ IDLE = 10 * 60      # a session silent this long is no longer shown
 ASKING_IDLE = 60 * 60  # ...unless it's waiting on your answer
 DONE_KEPT = 30      # seconds a finished turn stays listed
 TAIL = 1 << 20      # bytes read of a transcript first seen
-MAX_SESSIONS = 4
+MAX_SESSIONS = 12
 ASKING_TOOLS = ("AskUserQuestion", "ExitPlanMode")  # the tools that wait on your answer
 
 
@@ -58,6 +58,7 @@ class Session:
         self.offset = 0
         self.running = {}      # the turn's running steps by id: whether it's asking
         self.state = ""        # "", thinking, tool, asking, done
+        self.folder = ""       # where it works, to tell sessions apart
         self.started = 0
         self.done_at = 0
         self.updated = 0
@@ -90,6 +91,8 @@ class Session:
 
     def take(self, entry):
         kind = entry.get("type")
+        if entry.get("cwd"):
+            self.folder = os.path.basename(entry["cwd"])
         if kind not in ("user", "assistant") or entry.get("isSidechain"):
             return
         stamp = iso_ms(entry.get("timestamp"))
@@ -141,7 +144,8 @@ class Session:
         return now - max(self.updated, mtime_ms(self.path)) < idle * 1000
 
     def snapshot(self):
-        return {"id": self.id, "state": self.state, "startedAt": self.started, "doneAt": self.done_at}
+        return {"id": self.id, "state": self.state, "startedAt": self.started, "doneAt": self.done_at,
+                "title": self.folder}
 
 
 def mtime_ms(path):
@@ -209,7 +213,9 @@ def remote():
         try:
             if "." not in os.path.basename(path) and time.time() - os.path.getmtime(path) < REMOTE_STALE:
                 with open(path) as handle:
-                    found += json.load(handle)["sessions"]
+                    sent = json.load(handle)
+                machine = os.path.basename(path)[len("from-"):]
+                found += [dict(s, machine=machine, answers=sent.get("answers") is True) for s in sent["sessions"]]
         except (OSError, ValueError, KeyError, TypeError):
             pass
     return found

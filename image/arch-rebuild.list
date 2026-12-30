@@ -1,5 +1,7 @@
 # Arch packages built again here because Arch's own build is older than a
 # library it must match: name, the version Arch ships, and the library. Once
-# Arch releases a newer version, the line is skipped and can go.
+# Arch releases a newer version, the line is skipped and can go. A fourth field
+# builds that git commit instead, when the host has repacked Arch's source.
 # Quickshell refuses to promise anything when built against an older Qt.
-quickshell 0.3.2-1 qt6-base
+# git.outfoxxed.me repacked v0.3.2, so build the tag's commit.
+quickshell 0.3.2-1 qt6-base 4f508be500dea6e5732cc3d50382a0048b17e7b1

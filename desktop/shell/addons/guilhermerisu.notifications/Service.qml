@@ -147,6 +147,7 @@ Item {
         out.push({ key: key, originalId: row.originalId, timestamp: Math.round(row.ts * 1000), app: row.app, appIcon: row.appIcon,
                    image: row.image, glyph: row.glyph, summary: row.summary, body: row.bodyLine, urgency: row.urgency,
                    group: row.groupKey, stack: decks[d].rows.length,
+                   canReply: !!(core.refs && core.refs[key] && core.refs[key].hasInlineReply),
                    actions: core.deedsFor(key).map(function(deed) { return { label: deed.kind === "code" ? "Copy code" : deed.label } }),
                    duration: row.duration })
       }
@@ -185,6 +186,21 @@ Item {
   // critical one waits for you), counted from when it, or its latest text
   // or replacement, arrived.
   property var deadlines: ({})
+  // Keep draft text inside the shell, out of the feed and process arguments.
+  // A null message extends the time to compose, without sending anything.
+  function notificationReply(key, stamp, text) {
+    var deadline = deadlines[key]
+    var ref = core && core.refs && core.refs[key]
+    if (!deadline || deadline.timestamp !== stamp || !ref || !ref.hasInlineReply) return false
+    if (text === null) {
+      if (deadline.at) deadline.at = Date.now() + 90000
+      return true
+    }
+    if (typeof text !== "string" || !text.trim() || text.length > 4096) return false
+    try { ref.sendInlineReply(text) } catch (e) { return false }
+    if (core.refs[key] === ref) core.closeToast(key, "activated")
+    return true
+  }
   function track() {
     var next = {}
     for (var i = 0; i < rows.length; i++) {

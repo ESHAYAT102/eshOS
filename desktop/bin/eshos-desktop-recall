@@ -1,0 +1,287 @@
+#!/usr/bin/python3 -I
+
+# eshos:summary=Reopen your apps and terminals on their workspaces after a reboot
+# eshos:args=on|off|toggle|enabled|save|restore|session|freeze
+
+"""Desktop Recall. Off until turned on.
+
+It remembers which apps were open, on which workspace and, for floating
+windows, where. For a terminal it also remembers the folder. It never stores
+window titles or command lines, and never runs a command again.
+"""
+import glob
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+from urllib.parse import urlsplit
+
+HOME = os.path.expanduser("~")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or HOME + "/.local/state", "eshos")
+SNAPSHOT = os.path.join(STATE, "desktop-recall.json")
+ENABLED = os.path.join(STATE, "desktop-recall.on")
+RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid()
+FROZEN = os.path.join(RUNTIME, "eshos-desktop-recall.freeze")
+RESTORED = os.path.join(RUNTIME, "eshos-desktop-recall.restored")
+TERMINALS = ("com.mitchellh.ghostty", "alacritty", "kitty", "foot")
+SHELLS = ("bash", "zsh", "fish")
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    temporary = "%s.%d.tmp" % (path, os.getpid())
+    with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as handle:
+        handle.write(text)
+    os.replace(temporary, path)
+
+
+def clients():
+    out = subprocess.check_output(["hyprctl", "clients", "-j"], timeout=5)
+    return [w for w in json.loads(out) if w.get("mapped") and w.get("class")]
+
+
+def dispatch(command):
+    subprocess.run(["hyprctl", "dispatch", command], stdout=subprocess.DEVNULL, timeout=5)
+
+
+def shell_folders(pid):
+    """The folders of the shells under a terminal's process."""
+    parents, names = {}, {}
+    for stat in glob.glob("/proc/[0-9]*/stat"):
+        try:
+            with open(stat) as handle:
+                text = handle.read()
+            number = int(stat.split("/")[2])
+            names[number] = text[text.index("(") + 1:text.rindex(")")]
+            parents.setdefault(int(text.rsplit(")", 1)[1].split()[1]), []).append(number)
+        except (OSError, ValueError):
+            pass
+    found, todo = [], list(parents.get(pid, []))
+    while todo:
+        number = todo.pop(0)
+        if names.get(number) in SHELLS:
+            try:
+                found.append(os.readlink("/proc/%d/cwd" % number))
+            except OSError:
+                pass
+        else:
+            todo += parents.get(number, [])
+    return found
+
+
+def folder_for(title, folders):
+    """A terminal program may own several windows: the title names the folder."""
+    for folder in sorted(folders, key=len, reverse=True):
+        short = "~" + folder[len(HOME):] if folder.startswith(HOME) else folder
+        if title.endswith(short) or title.endswith(folder):
+            return folder
+    return folders[0] if len(set(folders)) == 1 else HOME
+
+
+def snapshot(windows, folders_of=shell_folders):
+    out = []
+    for window in windows:
+        name = window["class"]
+        workspace = window.get("workspace") or {}
+        number = workspace.get("id", 0)
+        place = str(number) if number > 0 else str(workspace.get("name", ""))
+        # eshOS's own floating helpers are not part of anyone's work.
+        if name.startswith("org.eshos.") or not re.fullmatch(r"[0-9]+|special:[A-Za-z0-9_-]+", place):
+            continue
+        item = {"class": name, "workspace": place}
+        if window.get("floating"):
+            item["float"] = [int(v) for v in list(window.get("at", [])) + list(window.get("size", []))]
+        if name.lower() in TERMINALS:
+            item["folder"] = folder_for(window.get("title", ""), folders_of(window.get("pid", 0)))
+        out.append(item)
+    return out
+
+
+def save():
+    write(SNAPSHOT, json.dumps({"version": 1, "windows": snapshot(clients())}))
+
+
+def applications():
+    """(id, window class it declares, command line) of each installed app."""
+    folders = [os.environ.get("XDG_DATA_HOME") or HOME + "/.local/share"]
+    folders += (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    seen = {}
+    for folder in folders:
+        for path in glob.glob(os.path.join(folder, "applications", "*.desktop")):
+            name = os.path.basename(path)[:-len(".desktop")]
+            if name in seen:
+                continue
+            entry, inside = {}, False
+            try:
+                with open(path, errors="replace") as handle:
+                    for line in handle:
+                        if line.startswith("["):
+                            inside = line.strip() == "[Desktop Entry]"
+                        elif inside and "=" in line:
+                            key, _, value = line.strip().partition("=")
+                            entry.setdefault(key, value)
+            except OSError:
+                continue
+            seen[name] = (name, entry.get("StartupWMClass", ""), entry.get("Exec", ""))
+    return list(seen.values())
+
+
+def app_for(window_class, apps):
+    low = window_class.lower()
+    for name, declared, _ in apps:
+        if name.lower() == low or declared.lower() == low:
+            return name
+    # A web app's window is named after its address: chrome-<host>__<path>-<profile>.
+    web = re.match(r"(?:chrome|chromium|brave)-(.+?)__", window_class)
+    if web:
+        for name, _, command in apps:
+            try:
+                words = shlex.split(command)
+            except ValueError:
+                continue
+            for word in words:
+                if urlsplit(word.partition("--app=")[2] or word).hostname == web.group(1).lower():
+                    return name
+    return None
+
+
+def launches(saved, open_now, apps):
+    """What to start, and where each window that then appears belongs."""
+    have = {}
+    for window in open_now:
+        have[window["class"]] = have.get(window["class"], 0) + 1
+    commands, waiting, started = [], [], set()
+    for item in saved:
+        name = item["class"]
+        if have.get(name, 0) > 0:
+            have[name] -= 1
+            continue
+        if name.lower() in TERMINALS:
+            folder = item.get("folder") or HOME
+            commands.append(["xdg-terminal-exec", "--dir=" + (folder if os.path.isdir(folder) else HOME)])
+        else:
+            app = app_for(name, apps)
+            if not app:
+                continue
+            # An app restores its own windows: started once, its windows placed.
+            if name not in started:
+                commands.append(["uwsm-app", "--", app + ".desktop"])
+                started.add(name)
+        waiting.append(item)
+    return commands, waiting
+
+
+def place(address, item):
+    window = 'window = "address:%s"' % address
+    if not re.fullmatch(r"0x[0-9a-f]+", address) or not re.fullmatch(r"[0-9]+|special:[A-Za-z0-9_-]+", item["workspace"]):
+        return
+    dispatch('hl.dsp.window.move({ workspace = "%s", follow = false, %s })' % (item["workspace"], window))
+    if len(item.get("float") or []) == 4:
+        x, y, width, height = (int(v) for v in item["float"])
+        dispatch('hl.dsp.window.float({ action = "set", %s })' % window)
+        dispatch("hl.dsp.window.resize({ x = %d, y = %d, %s })" % (width, height, window))
+        dispatch("hl.dsp.window.move({ x = %d, y = %d, %s })" % (x, y, window))
+
+
+def restore():
+    try:
+        with open(SNAPSHOT) as handle:
+            saved = json.load(handle)["windows"]
+    except (OSError, ValueError, KeyError):
+        return
+    open_now = clients()
+    commands, waiting = launches(saved, open_now, applications())
+    seen = {w["address"] for w in open_now}
+    for command in commands:
+        try:
+            subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError as error:
+            print(error, file=sys.stderr)
+        time.sleep(0.4)
+    until = time.monotonic() + 45
+    while waiting and time.monotonic() < until:
+        time.sleep(0.5)
+        for window in clients():
+            if window["address"] in seen:
+                continue
+            seen.add(window["address"])
+            for item in waiting:
+                if item["class"] == window["class"]:
+                    place(window["address"], item)
+                    waiting.remove(item)
+                    break
+
+
+def frozen():
+    try:
+        return time.time() - os.path.getmtime(FROZEN) < 60
+    except OSError:
+        return False
+
+
+def session():
+    """Runs for as long as the desktop does: restores once, then keeps saving."""
+    this = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "")
+    try:
+        with open(RESTORED) as handle:
+            done = handle.read() == this
+    except OSError:
+        done = False
+    if not done:
+        write(RESTORED, this)
+        if os.path.exists(ENABLED):
+            time.sleep(4)  # the shell and tray come first
+            try:
+                restore()
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                print(error, file=sys.stderr)
+    failures = 0
+    while failures < 3:
+        time.sleep(20)
+        if not os.path.exists(ENABLED) or frozen():
+            continue
+        try:
+            save()
+            failures = 0
+        except (OSError, ValueError, subprocess.SubprocessError):
+            failures += 1
+
+
+def notify(text):
+    subprocess.run(["eshos-notification-send", text], check=False)
+
+
+def main(args):
+    command = args[0] if len(args) == 1 else ""
+    if command == "toggle":
+        command = "off" if os.path.exists(ENABLED) else "on"
+        notify("Desktop Recall is " + command)
+    if command == "on":
+        write(ENABLED, "")
+        save()
+    elif command == "off":
+        for path in (ENABLED, SNAPSHOT):
+            if os.path.exists(path):
+                os.unlink(path)
+    elif command == "enabled":
+        sys.exit(0 if os.path.exists(ENABLED) else 1)
+    elif command == "save":
+        save()
+    elif command == "restore":
+        restore()
+    elif command == "session":
+        session()
+    elif command == "freeze":
+        # Shutting down closes every window: keep what was there just before.
+        if os.path.exists(ENABLED) and not frozen():
+            save()
+            write(FROZEN, "")
+    else:
+        sys.exit("Usage: eshos-desktop-recall on|off|toggle|enabled|save|restore|session|freeze")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

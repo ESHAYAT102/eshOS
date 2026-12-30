@@ -93,6 +93,9 @@ exit_session() {
     osd_pid=$!
   fi
 
+  # Desktop Recall notes what is open before it all closes.
+  timeout 3s eshos-desktop-recall freeze 2>/dev/null || true
+
   # Proceed as soon as apps exit, with a bound for unresponsive windows.
   timeout 2s eshos-hyprland-window-close-all --wait
   if [[ -n $cover_pid ]]; then

@@ -1,14 +1,15 @@
 #!/usr/bin/python3
 
 # eshos:summary=Show on the Caps Lock light whether an AI agent is working or waiting for you
-# eshos:args=run | report <host> | receive <name> | set <working|waiting|off> [name] | status
+# eshos:args=run | report <host> [--answers] | receive <name> | set <working|waiting|off> [name] | status
 # eshos:hidden=true
 
 """Light on: an agent is working. Blinking: one is waiting for your answer.
 Otherwise the light is left to Caps Lock.
 
   run              drive the light (the computer with the keyboard)
-  report <host>    send this computer's agents to <host> over SSH
+  report <host>    send this computer's agents to <host> over SSH; with
+                   --answers, <host> may also answer OpenCode's questions
   receive <name>   the other end of `report`
   set ...          for agents that are not followed by themselves
   status           what the agents are doing now
@@ -54,20 +55,18 @@ def summary(sessions):
     return strongest("waiting" if s["state"] == "asking" else "working" for s in sessions if s["state"] != "done")
 
 
-def pilot_states(timeout=None):
-    """Follow the same local state stream as the island. Ignore voice levels."""
-    with socket.socket(socket.AF_UNIX) as link:
-        link.settimeout(timeout)
-        link.connect(os.path.join(os.path.dirname(RUNTIME), "eshos-pilot.sock"))
-        link.sendall(b'{"op":"watch"}\n')
-        with link.makefile("rb") as stream:
-            for line in stream:
-                event = json.loads(line)
-                if event.get("type") != "state":
-                    continue
-                phase = event.get("phase")
-                yield ("working" if phase in ("thinking", "acting") else
-                       "waiting" if phase == "confirm" else "off")
+def pilot_state():
+    """The watch stream belongs to Quickshell. Other clients can query state."""
+    try:
+        with socket.socket(socket.AF_UNIX) as link:
+            link.settimeout(0.5)
+            link.connect(os.path.join(os.path.dirname(RUNTIME), "eshos-pilot.sock"))
+            link.sendall(b'{"op":"state"}\n')
+            with link.makefile("rb") as stream:
+                phase = json.loads(stream.readline(1048576))["ok"]["phase"]
+                return {"thinking": "working", "acting": "working", "confirm": "waiting"}.get(phase, "off")
+    except (OSError, ValueError, TypeError, KeyError):
+        return "off"
 
 
 def files():
@@ -177,13 +176,8 @@ def run():
     def follow_pilot():
         nonlocal pilot
         while True:
-            try:
-                for state in pilot_states():
-                    pilot = state
-            except (OSError, ValueError, AttributeError):
-                pass
-            pilot = "off"
-            time.sleep(2)
+            pilot = pilot_state()
+            time.sleep(0.4)
 
     threading.Thread(target=follow_pilot, daemon=True).start()
     threading.Thread(target=follow, daemon=True).start()
@@ -216,17 +210,46 @@ def run():
             show(caps_lock_is_on())
 
 
-def report(host):
+def take_answers(stream):
+    """Answers chosen on the other computer (only with --answers)."""
+    import opencode_live
+    for line in stream:
+        try:
+            answer = json.loads(line)
+            opencode_live.reply(answer["session"], answer["ask"], answer["value"])
+        except Exception as error:  # one bad answer must not stop the rest
+            print("eshos-agent-light: answer not sent:", error, file=sys.stderr, flush=True)
+
+
+def send_answers(name):
+    folder = os.path.join(RUNTIME, "answers." + name)
+    while True:
+        for path in glob.glob(os.path.join(folder, "*.json")):
+            try:
+                fresh = time.time() - os.path.getmtime(path) < 30
+                with open(path) as handle:
+                    line = handle.read()
+                os.unlink(path)
+                if fresh:
+                    print(line.replace("\n", " "), flush=True)
+            except OSError:
+                pass
+        time.sleep(0.3)
+
+
+def report(host, answers=False):
     name = os.uname().nodename.split(".")[0]
     live, look = scanner()
     link = subprocess.Popen(
         ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
          host, "PATH=\"$HOME/.local/bin:$PATH\" eshos-agent-light receive " + "".join(c for c in name if c.isalnum() or c == "-")],
-        stdin=subprocess.PIPE, text=True)
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE if answers else subprocess.DEVNULL, text=True)
+    if answers:
+        threading.Thread(target=take_answers, args=(link.stdout,), daemon=True).start()
     sent, at = None, 0
     while link.poll() is None:
         sessions = look.look()
-        state = json.dumps({"state": summary(sessions),
+        state = json.dumps({"state": summary(sessions), "answers": answers,
                             "sessions": [live.public(s) for s in sessions[:live.MAX_SESSIONS]]}, separators=(",", ":"))
         if state != sent or time.monotonic() - at > STALE / 3:
             try:
@@ -240,6 +263,8 @@ def report(host):
 
 
 def receive(name):
+    name = os.path.basename(name).replace(".", "-")
+    threading.Thread(target=send_answers, args=(name,), daemon=True).start()
     try:
         for line in sys.stdin:
             save("from-" + name, line.strip())
@@ -265,23 +290,20 @@ def main(args):
         import signal
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         run()
-    elif len(args) == 2 and args[0] == "report":
-        report(args[1])
+    elif len(args) in (2, 3) and args[0] == "report" and args[2:] in ([], ["--answers"]):
+        report(args[1], answers=len(args) == 3)
     elif len(args) == 2 and args[0] == "receive":
         receive(args[1])
     elif len(args) in (2, 3) and args[0] == "set" and args[1] in ("working", "waiting", "off"):
         save("set-" + (args[2] if len(args) == 3 else "agent"), args[1])
     elif args == ["status"]:
-        try:
-            pilot = next(pilot_states(timeout=0.5), "off")
-        except (OSError, ValueError, AttributeError):
-            pilot = "off"
+        pilot = pilot_state()
         here = strongest([summary(scanner()[1].look()), pilot])
         print("pilot:", pilot)
         print("here:", here)
         print("light:", strongest([here] + files()))
     else:
-        sys.exit("Usage: eshos-agent-light run | report <host> | receive <name> | set <working|waiting|off> [name] | status")
+        sys.exit("Usage: eshos-agent-light run | report <host> [--answers] | receive <name> | set <working|waiting|off> [name] | status")
 
 
 if __name__ == "__main__":

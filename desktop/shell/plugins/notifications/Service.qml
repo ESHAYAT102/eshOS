@@ -1453,6 +1453,7 @@ Item {
     keepOnReload: false
     imageSupported: true
     actionsSupported: true
+    inlineReplySupported: true
     bodyMarkupSupported: true
     bodyHyperlinksSupported: true
     persistenceSupported: true

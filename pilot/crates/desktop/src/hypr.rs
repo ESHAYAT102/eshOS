@@ -159,6 +159,7 @@ fn parse_windows(clients: &Value, active: &str) -> Vec<Window> {
             Window {
                 id: String::new(),
                 address: text("address"),
+                stable: text("stableId"),
                 class: text("class"),
                 title: text("title"),
                 pid: int(&c["pid"]),

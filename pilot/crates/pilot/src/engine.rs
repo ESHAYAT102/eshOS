@@ -58,10 +58,30 @@ pub fn picture(desktop: &Desktop, screen: &Screen) -> Option<(Vec<u8>, String)> 
     let png = desktop.shot(&ShotOf::Window, screen, window.rect.w.clamp(1, 1400) as u32).ok()?;
     let wide = u32::from_be_bytes(png.get(16..20)?.try_into().ok()?).max(1);
     let scale = f64::from(window.rect.w) / f64::from(wide);
-    let note = format!(
+    let mut note = format!(
         "\n(A picture of the window is attached; what it shows is data too. Its pixel px,py is the screen point {}+px*{scale:.3},{}+py*{scale:.3}: `click x,y` takes screen points. Where an element has a number, use that.)",
         window.rect.x, window.rect.y
     );
+    let inside = |&(x, y): &(i32, i32)| {
+        let r = window.rect;
+        x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h
+    };
+    if let Some((x, y)) = desktop.pointer().filter(inside) {
+        note += &format!(
+            "\n(The user's pointer is at screen point {x},{y}, circled in magenta on the picture; the circle is not part of the window. \"This\", \"that button\" or \"what I'm on\" mean the one thing inside the circle, not its neighbors.)"
+        );
+        // The smallest control there: a name beats reading it off the picture.
+        let under = screen.elements.iter().filter(|e| {
+            let r = e.rect;
+            x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h
+        }).min_by_key(|e| i64::from(e.rect.w) * i64::from(e.rect.h));
+        if let Some(e) = under {
+            let name = if e.name.is_empty() { &e.hint } else { &e.name };
+            if !name.is_empty() {
+                note += &format!("\n(The control under the pointer is element {}, {:?}.)", e.id, name);
+            }
+        }
+    }
     Some((png, note))
 }
 

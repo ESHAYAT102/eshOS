@@ -213,6 +213,16 @@ ColumnLayout {
       id: note
       required property var entry
       readonly property var modelData: entry
+      property bool expanded: false
+      property bool failed: false
+      property bool replying: false
+      readonly property var buttons: !modelData.isActive ? []
+        : (modelData.canReply ? [{ label: "Reply", reply: true }] : []).concat(modelData.actions || [])
+      function reply(text) {
+        var shell = history.center.host.shell
+        var service = shell && shell.firstPartyServiceFor("eshos.notifications")
+        failed = !service || !service.notificationReply(modelData.key, modelData.timestamp, text)
+      }
       // The whole row, × included. Not its mouse areas': the × carries a
       // Tooltip, which takes the hover of what's under it, so the row would
       // lose it as the pointer reached the × (and hide it, and get it back…).
@@ -352,13 +362,14 @@ ColumnLayout {
             }
           }
           Text {
+            id: message
             width: parent.width
             text: String(note.modelData.body || "")
             visible: text !== ""
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             // Four lines unless Settings asks for the whole message.
-            maximumLineCount: history.center.host.settings.notificationFullText ? 100000 : 4
+            maximumLineCount: note.expanded || history.center.host.settings.notificationFullText ? 100000 : 4
             elide: Text.ElideRight
             lineHeight: 1.08
             color: history.center.host.theme.withAlpha(history.center.text, 0.78)
@@ -366,13 +377,43 @@ ColumnLayout {
             font.letterSpacing: history.center.host.theme.tracking(history.center.host.theme.textFontFamily, history.center.host.theme.size.callout)
             font.pixelSize: history.center.host.theme.size.callout
           }
+          Text {
+            visible: message.truncated || note.expanded
+            color: history.center.host.theme.accent
+            text: note.expanded ? "Show less" : "Read more"
+            topPadding: 5
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onClicked: note.expanded = !note.expanded
+            }
+          }
+          ReplyField {
+            id: replyField
+            readonly property double stamp: note.modelData.timestamp
+            onStampChanged: { note.replying = false; note.failed = false }
+            width: parent.width
+            visible: note.replying && !!note.modelData.isActive
+            theme: history.center.host.theme
+            ink: history.center.text
+            faint: history.center.textMuted
+            well: history.center.well
+            onEdited: note.reply(null)
+            onSent: function(text) { note.reply(text); note.replying = false }
+            onCancelled: note.replying = false
+          }
+          Text {
+            visible: note.failed
+            text: "Couldn’t reply. Open the app to continue."
+            color: history.center.textMuted
+          }
           // The buttons of a notification still on screen.
           Row {
-            visible: history.center.host.settings.notificationButtons && !!note.modelData.isActive && (note.modelData.actions || []).length > 0
+            visible: history.center.host.settings.notificationButtons && note.buttons.length > 0 && !note.replying
             topPadding: 5
             spacing: 6
             Repeater {
-              model: note.modelData.actions || []
+              model: note.buttons
               delegate: Rectangle {
                 required property var modelData
                 required property int index
@@ -399,7 +440,10 @@ ColumnLayout {
                   anchors.fill: parent
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
-                  onClicked: history.center.host.notifications.runAction(note.modelData, index)
+                  onClicked: {
+                    if (modelData.reply) { note.replying = true; note.reply(null); replyField.begin() }
+                    else history.center.host.notifications.runAction(note.modelData, index - (note.modelData.canReply ? 1 : 0))
+                  }
                 }
               }
             }

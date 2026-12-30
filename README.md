@@ -6,7 +6,7 @@
 
 <a href="https://eshos.eshayat.com/download"><img src="docs/download.svg" alt="Download eshOS" width="240" height="54"></a>
 
-Version 7.9 · 4.1 GiB · x86_64 · [SHA-256](https://eshos.eshayat.com/download.sha256)<br>
+Version 8.0 · 4.1 GiB · x86_64 · [SHA-256](https://eshos.eshayat.com/download.sha256)<br>
 Installing erases the disk you select. [Read this first](#before-you-install).
 
 <img src="docs/screenshots/welcome.webp" alt="The eshOS welcome card on the desktop" width="900">
@@ -34,6 +34,39 @@ Installing erases the disk you select. [Read this first](#before-you-install).
 - **A look of its own.** Catppuccin Mocha, the Forest wallpaper, the ESH boot
   screen and tiling or scrolling windows.
 
+## Agent Center
+
+Click the agent on the island, or search "Agent Center" in the menu, to see
+every Claude Code, Codex and OpenCode session. Choosing one jumps to its
+window. A simple OpenCode question or permission request can be answered
+there; Claude Code and Codex are answered in their own window.
+
+To list another computer's agents here, run
+`eshos-agent-light report <this-computer>` on it. Add `--answers` only if this
+computer may also answer its OpenCode questions and approve its requests.
+
+## Desktop Recall
+
+Turn it on in Setup > Desktop Recall. After the next login or reboot, your
+apps and terminals reopen on their workspaces, terminals in the folder they
+were in. Commands are not run again, and window titles are not stored. Apps
+restore their own tabs and documents. Turning it off deletes what was saved.
+
+## Remote desktops
+
+Using another computer's desktop in a window here? Press **Super + Ctrl + Esc**
+and this computer's shortcuts step aside, so every key reaches the other one.
+Make the window fullscreen first. The same keys bring your shortcuts back.
+
+## Universal Clipboard
+
+On two unlocked eshOS desktops with Tailscale and trusted SSH key access, open
+Tailscale in the island and select a device. **Ctrl+S** sends your current
+clipboard; **Ctrl+G** replaces it with theirs. Paste normally. Only text and
+PNG up to 8 MiB travel, on demand. The SSH host key for the Tailscale IP
+must already be trusted, and the other desktop needs SSH turned on. For a different login, use
+`eshos-universal-clipboard send user@device` or `fetch user@device`.
+
 ## Pilot
 
 Say or type what you want done on screen, and Pilot does it. It reads windows as
@@ -46,6 +79,7 @@ text and works them with its own keyboard and pointer.
 | Stop Pilot | <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>.</kbd> or the stop button |
 | End a conversation | Say "stop listening", "close Pilot" or "goodbye", press the open key again, or <kbd>Esc</kbd> |
 | Start over | Say "new chat" |
+| Ask about a screen region | Say “Look here: what does this error mean?” and drag over the region to send to your AI provider. Esc cancels. The answer cannot perform actions. |
 | Change anything | <kbd>Super</kbd> + <kbd>I</kbd>, then Pilot |
 
 - **Keeps listening.** Speak or type while Pilot works to add a step, correct

@@ -22,6 +22,20 @@ o.bind("SUPER + SHIFT + BACKSPACE", "Toggle window gaps", "eshos-hyprland-window
 o.bind("SUPER + CTRL + BACKSPACE", "Toggle single-window square aspect", "eshos-hyprland-window-single-square-aspect-toggle")
 o.bind_toggle("SUPER + CTRL + ALT + F", "Toggle full screen desktop", "fullscreen-desktop")
 
+-- Remote desktops: every shortcut here steps aside, so the keys (Super included)
+-- reach the other computer. The same chord brings them back.
+local function remote_keys(map, message)
+  return function()
+    hl.dispatch(hl.dsp.submap(map))
+    hl.exec_cmd("eshos-osd -i keyboard -m " .. o.shell_quote(message))
+  end
+end
+hl.define_submap("remote-keys", function()
+  hl.bind("SUPER + CTRL + ESCAPE", remote_keys("reset", "Shortcuts are back on this computer"))
+end)
+o.bind("SUPER + CTRL + ESCAPE", "Send all keys to a remote desktop",
+  remote_keys("remote-keys", "Remote keys on · Super + Ctrl + Esc to return"))
+
 -- xkbcommon names the comma keysym "comma"; the upper-case "COMMA" does not match.
 o.bind("SUPER + comma", "Dismiss, invoke, or focus last notification", { ipc = "notifications.act" })
 o.bind("SUPER + SHIFT + comma", "Dismiss all notifications", { ipc = "notifications.dismissAll" })

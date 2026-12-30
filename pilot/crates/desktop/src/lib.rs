@@ -73,6 +73,8 @@ pub struct Window {
     pub id: String,
     /// Hyprland's address, "0x…".
     pub address: String,
+    /// What screen capture calls the window.
+    pub stable: String,
     pub class: String,
     pub title: String,
     pub pid: i32,
@@ -374,7 +376,29 @@ impl Desktop {
                 return Err("that window is on a workspace that is not showing".into());
             }
         }
+        // A window by itself has nothing drawn over it: not the island, not
+        // Pilot's own pill. The screen as composited is the way out.
+        let own = match (what, &screen.window) {
+            (ShotOf::Screen, _) | (_, None) => None,
+            (_, Some(w)) => window(&w.address),
+        };
+        // Only the whole window is marked: a chosen part needs no pointing.
+        let mark = matches!(what, ShotOf::Window).then(|| self.pointer()).flatten()
+            .filter(|&(x, y)| shot::within(Rect { x, y, w: 1, h: 1 }, area));
+        if let Some(w) = own.filter(|w| !w.stable.is_empty() && shot::within(area, w.rect)) {
+            if let Ok(png) = shot::window(&w.stable, w.rect, area, max_width, mark) {
+                return Ok(png);
+            }
+        }
         shot::take(area, &now.monitors, max_width)
+    }
+
+    /// Where the user's pointer is, in screen points.
+    pub fn pointer(&self) -> Option<(i32, i32)> {
+        let out = std::process::Command::new("hyprctl").arg("cursorpos").output().ok()?;
+        let text = String::from_utf8(out.stdout).ok()?;
+        let (x, y) = text.trim().split_once(',')?;
+        Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
     }
 
     fn numbers(&self) -> MutexGuard<'_, Numbers> {

@@ -31,6 +31,54 @@ pub fn take(area: Rect, monitors: &[Monitor], max_width: u32) -> Result<Vec<u8>,
     png(&shrink(picture, max_width))
 }
 
+pub fn within(area: Rect, window: Rect) -> bool {
+    area.x >= window.x && area.y >= window.y && area.x + area.w <= window.x + window.w && area.y + area.h <= window.y + window.h
+}
+
+/// `area`, from a picture of the one window at `rect` with the pointer on it.
+pub fn window(stable: &str, rect: Rect, area: Rect, max_width: u32, mark: Option<(i32, i32)>) -> Result<Vec<u8>, String> {
+    let out = std::process::Command::new("grim")
+        .args(["-c", "-t", "ppm", "-T", stable, "-"])
+        .output()
+        .map_err(|e| format!("grim did not start: {e}"))?;
+    let whole = ppm(&out.stdout).ok_or("grim gave no picture")?;
+    let mut picture = shrink(crop(whole, rect, area)?, max_width);
+    if let Some((x, y)) = mark {
+        let k = picture.w as f64 / area.w.max(1) as f64;
+        ring(&mut picture, (x - area.x) as f64 * k, (y - area.y) as f64 * k, 13.0 * k);
+    }
+    png(&picture)
+}
+
+/// A hollow magenta ring, so the model sees where the pointer is and what is
+/// inside it.
+fn ring(p: &mut Picture, x: f64, y: f64, radius: f64) {
+    let reach = radius + 2.0;
+    for row in ((y - reach).max(0.0) as u32)..((y + reach).max(0.0) as u32).min(p.h) {
+        for column in ((x - reach).max(0.0) as u32)..((x + reach).max(0.0) as u32).min(p.w) {
+            if ((column as f64 - x).hypot(row as f64 - y) - radius).abs() <= 1.5 {
+                let at = (row * p.w + column) as usize * 3;
+                p.rgb[at..at + 3].copy_from_slice(&[255, 0, 255]);
+            }
+        }
+    }
+}
+
+/// The picture is in the screen's own pixels; the rectangles are in points.
+fn crop(p: Picture, rect: Rect, area: Rect) -> Result<Picture, String> {
+    let k = p.w as f64 / rect.w.max(1) as f64;
+    let px = |v: i32| (v.max(0) as f64 * k).round() as usize;
+    let (x, y) = (px(area.x - rect.x), px(area.y - rect.y));
+    let w = px(area.w).min((p.w as usize).saturating_sub(x));
+    let h = px(area.h).min((p.h as usize).saturating_sub(y));
+    if w == 0 || h == 0 {
+        return Err("that part is not in the window".into());
+    }
+    let stride = p.w as usize * 3;
+    let rgb = (y..y + h).flat_map(|row| p.rgb[row * stride + x * 3..][..w * 3].iter().copied()).collect();
+    Ok(Picture { w: w as u32, h: h as u32, rgb })
+}
+
 #[derive(Default)]
 struct State {
     shm: Option<wl_shm::WlShm>,

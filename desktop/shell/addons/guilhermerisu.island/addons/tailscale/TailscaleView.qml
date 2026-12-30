@@ -8,13 +8,18 @@ import "../../components"
 // name. Type to filter by name, IP or system. Refreshes while open.
 ListPicker {
   id: ts
-  placeholder: "Search devices"
+  placeholder: "Search devices · Ctrl+S send clipboard · Ctrl+G get"
   emptyText: statusError !== "" ? statusError : (loaded ? "No devices match" : "Asking Tailscale…")
   rowHeight: 52
   visibleRows: 7
   items: rows
   onChosen: function(entry) { copy(entry, false) }
   onKeyFilter: function(event) {
+    if (event.modifiers === Qt.ControlModifier && selected && (event.key === Qt.Key_S || event.key === Qt.Key_G)) {
+      event.accepted = true
+      transfer(selected, event.key === Qt.Key_S ? "send" : "fetch")
+      return
+    }
     if (event.key === Qt.Key_Right && query === "" && selected) { copy(selected, true); event.accepted = true }
   }
   onActiveChanged: { if (active) refresh() }
@@ -79,11 +84,27 @@ ListPicker {
     }).map(function(d) {
       var detail = d.ip + "  ·  " + d.os + (d.self ? "  ·  this device" : d.online ? "" : (d.seen ? "  ·  seen " + d.seen : "  ·  offline"))
       if (d.exit) detail += "  ·  exit node"
-      return { key: d.dns || d.name, label: d.name, detail: detail, online: d.online, ip: d.ip, dns: d.dns }
+      return { key: d.dns || d.name, label: d.name, detail: detail, online: d.online, ip: d.ip, dns: d.dns, self: d.self }
     })
   }
 
   Process { id: copier }
+  property string transferResult: ""
+  function transfer(row, mode) {
+    if (!row.online || row.self || clip.running) return
+    transferResult = mode === "send" ? "Clipboard sent to " : "Clipboard copied from "
+    transferResult += row.label
+    clip.command = ["eshos-universal-clipboard", mode, row.ip]
+    clip.running = true
+  }
+  Process {
+    id: clip
+    onExited: function(code) {
+      if (!ts.active) return
+      ts.host.view = "rest"
+      ts.host.showFeedback(code === 0 ? ts.transferResult : "Transfer failed · check SSH and clipboard", 2800, "system")
+    }
+  }
   function copy(row, name) {
     if (!row) return
     var value = name ? row.dns : row.ip

@@ -11,12 +11,32 @@ IslandPill {
   id: pill
   // The island rectangle; the app tile sizes itself from its height.
   required property Item shape
-  readonly property var row: host.notifications.last || ({})
+  // While you type a reply the pill keeps its notification, whatever arrives.
+  property var held: null
+  readonly property bool replying: held !== null && host.pillReplying
+  readonly property var row: (replying ? held : host.notifications.last) || ({})
+  function reply(text) {
+    var shell = host.shell
+    var service = shell && shell.firstPartyServiceFor("eshos.notifications")
+    return !!service && !!held && service.notificationReply(held.key, held.timestamp, text)
+  }
+  function startReply() {
+    held = row
+    host.holdPill(true)
+    reply(null)
+    replyField.begin()
+  }
+  function stopReply() {
+    host.holdPill(false)
+    held = null
+  }
+  onShownChanged: if (!shown && held !== null) stopReply()
   property bool imageFailed: false
   onRowChanged: imageFailed = false
   readonly property string iconSource: host.notifications.iconSource(host.notifications.last, imageFailed)
   readonly property var brand: host.notifications.brand(row)
-  readonly property var actions: host.settings.notificationButtons ? row.actions || [] : []
+  readonly property var actions: host.settings.notificationButtons
+    ? (row.canReply ? [{label: "Reply", reply: true}] : []).concat(row.actions || []) : []
   // Room under the text for the buttons.
   readonly property real actionsExtra: actions.length > 0 ? 42 : 0
   shown: host.notificationPill
@@ -30,6 +50,7 @@ IslandPill {
   // The island's own banners act on a click (see Island.qml's showBanner);
   // any other notification takes you to where it came from (and is dismissed).
   function clicked(mouse) {
+    if (replying) return
     if (row.islandUpdate) host.updateIsland()
     else if (row.islandSetupRetry) { host.dismissFeedback(); host.setup.install() }
     else { host.dismissFeedback(); host.notifications.open(row, true) }
@@ -178,7 +199,7 @@ IslandPill {
     anchors.rightMargin: 15 - host.caelestiaPillInset
     anchors.bottom: parent.bottom
     anchors.bottomMargin: 15
-    visible: pill.actions.length > 0
+    visible: pill.actions.length > 0 && !pill.replying
     spacing: 8
     Repeater {
       model: pill.actions.slice(0, 3)
@@ -210,11 +231,37 @@ IslandPill {
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
           onClicked: {
-            host.notifications.runAction(pill.row, index)
+            if (modelData.reply) { pill.startReply(); return }
+            host.notifications.runAction(pill.row, index - (pill.row.canReply ? 1 : 0))
             host.dismissFeedback()
           }
         }
       }
+    }
+  }
+
+  // In the buttons' place while replying.
+  ReplyField {
+    id: replyField
+    theme: host.theme
+    faint: Qt.rgba(1, 1, 1, 0.45)
+    visible: pill.replying
+    anchors.left: parent.left
+    anchors.leftMargin: 15 - host.caelestiaPillInset
+    anchors.right: parent.right
+    anchors.rightMargin: 15 - host.caelestiaPillInset
+    anchors.bottom: parent.bottom
+    anchors.bottomMargin: 14
+    onEdited: pill.reply(null)
+    onSent: function(text) {
+      var ok = pill.reply(text)
+      pill.stopReply()
+      host.dismissFeedback()
+      if (!ok) host.showFeedback("Couldn’t reply. Open the app to continue.", 3000, "system")
+    }
+    onCancelled: {
+      pill.stopReply()
+      host.showFeedback("", 6000, "notification")
     }
   }
 }

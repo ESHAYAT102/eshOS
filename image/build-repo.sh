@@ -101,17 +101,21 @@ done
 from_arch() {
   git clone -q "https://gitlab.archlinux.org/archlinux/packaging/packages/$2.git" "$1" &&
   git -C "$1" -c advice.detachedHead=false checkout -q "refs/tags/${tags[$2]}" &&
-  sed -i 's/^pkgrel=.*/&.1/' "$1/PKGBUILD"
+  sed -i 's/^pkgrel=.*/&.1/' "$1/PKGBUILD" &&
+  { [[ -z ${pins[$2]:-} ]] || sed -i \
+    -e "s|^source=.*|source=(\"$2::git+\$url.git#commit=${pins[$2]}\")|" \
+    -e "s/^sha256sums=.*/sha256sums=('SKIP')/" "$1/PKGBUILD"; }
 }
 
-declare -A tags
-while read -r name version library; do
+declare -A tags pins
+while read -r name version library commit; do
   [[ -n $name && $name != "#"* ]] || continue
   if [[ $(pacman -Si "$name" | awk '$1 == "Version" { print $3; exit }') != "$version" ]]; then
     echo "== $name has moved on from $version; using Arch's own."
     continue
   fi
   tags[$name]=$version
+  pins[$name]=$commit
   against=$(pacman -Si "$library" | awk '$1 == "Version" { print $3; exit }')
   build "$name" "$(printf '%s %s' "$version" "$against" | sha256sum | cut -c1-40)" from_arch
 done <"$here/arch-rebuild.list"

@@ -353,8 +353,14 @@ Item {
   SystemClock { id: clock; precision: SystemClock.Seconds }
   PwObjectTracker { objects: [Pipewire.defaultAudioSink] }
 
+  // A reply being typed in the notification pill holds it, and the keyboard.
+  property bool pillReplying: false
+  function holdPill(on) {
+    pillReplying = on
+    if (on) feedbackTimer.stop()
+  }
   function showFeedback(message, duration, kind) {
-    if (surfaceOpen || pilotStopPill || view === "polkit") return
+    if (pillReplying || surfaceOpen || pilotStopPill || view === "polkit") return
     if (feedbackKind === "notification" && kind !== "notification" && feedbackTimer.running) return
     feedback = String(message || "")
     feedbackKind = String(kind || "system")
@@ -678,7 +684,7 @@ Item {
         WlrLayershell.namespace: "eshos-island"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: (island.activeSurface && island.activeSurface.wantsKeyboard)
-            || (root.pilot && root.pilot.receiving)
+            || (root.pilot && root.pilot.receiving) || (root.pillReplying && root.notificationPill)
           ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
         readonly property var monitor: Hyprland.monitorFor(screen)

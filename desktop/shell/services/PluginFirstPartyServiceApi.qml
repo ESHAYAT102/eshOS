@@ -17,6 +17,10 @@ QtObject {
   property var _setIdleEnabled: null
   property var _setNightlight: null
   property var _setDoNotDisturb: null
+  property var _notificationReply: null
+  function notificationReply(key, stamp, text) {
+    return serviceId === "eshos.notifications" && !!_notificationReply && _notificationReply(key, stamp, text)
+  }
   property var _runAction: null
   property var _playerKey: null
   property var _selectPlayer: null
