@@ -43,6 +43,24 @@ def recent(now, idle):
     return found
 
 
+def open_rollouts():
+    """The rollouts a running Codex holds open: it does for as long as it has
+    the session loaded."""
+    found = set()
+    for comm in glob.glob("/proc/[0-9]*/comm"):
+        try:
+            with open(comm) as handle:
+                if not handle.read().startswith("codex"):
+                    continue
+            for fd in glob.glob(comm[:-4] + "fd/*"):
+                target = os.readlink(fd)
+                if target.endswith(".jsonl"):
+                    found.add(os.path.realpath(target))
+        except OSError:
+            pass
+    return found
+
+
 def owns(path):
     return os.path.basename(path).startswith("rollout-")
 

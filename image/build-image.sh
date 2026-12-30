@@ -93,6 +93,7 @@ arch-chroot "$root" env OPENCODE_CONFIG_DIR=/etc/skel/.config/opencode bash -c '
 # Open GTK apps take a new theme's colors through this GIO module.
 arch-chroot "$root" sh -c 'gcc -O2 -shared -fPIC -x c - -o /usr/lib/gio/modules/libeshos-gtk-reload.so $(pkg-config --cflags --libs gio-2.0)' \
   <"$here/gtk-reload/eshos-gtk-reload.c"
+arch-chroot "$root" gcc -O2 -shared -fPIC /usr/share/eshos/agent-light/caps.c -ldl -o /usr/lib/eshos/agent-light.so
 # Ten tries before a locked-out password has to wait.
 sed -i -E 's/^(auth +(required|\[default=die\]) +pam_faillock\.so +(preauth|authfail)).*/\1 deny=10 unlock_time=120/' \
   "$root/etc/pam.d/system-auth"
@@ -116,7 +117,7 @@ systemctl --root="$root" enable greetd.service bluetooth.service power-profiles-
 systemctl --root="$root" mask NetworkManager-wait-online.service
 systemctl --root="$root" --global enable vicinae.service eshos-confetti.service eshos-fcitx5.service eshos-sleep-lock.service bt-agent.service \
   eshos-clock-resync.timer eshos-recover-internal-monitor.service pipewire.socket pipewire-pulse.socket \
-  wireplumber.service gnome-keyring-daemon.socket xdg-user-dirs.service eshos-pilot.service
+  wireplumber.service gnome-keyring-daemon.socket xdg-user-dirs.service eshos-pilot.service eshos-agent-light.service
 # Setup has already asked everything systemd's own first boot would.
 systemctl --root="$root" mask systemd-firstboot.service
 sed -i 's/^ENABLED=.*/ENABLED=yes/' "$root/etc/ufw/ufw.conf"

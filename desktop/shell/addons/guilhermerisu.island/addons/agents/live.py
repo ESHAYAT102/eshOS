@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude Code's sessions at work, for the Agents addon's live activity.
+"""Coding agents' sessions at work (Claude Code, Codex and OpenCode), for the Agents addon's live activity.
 
 Follows the transcripts Claude Code writes as it goes (<config>/projects/
 <project>/<session>.jsonl, for ~/.claude and any ~/.claude-* profile) and
@@ -7,16 +7,17 @@ prints one JSON line whenever what's worth showing changes:
 
   {"sessions": [{"id", "state", "startedAt", "doneAt"}]}
 
-newest first. `state` is "thinking", "tool" (a step is running), "asking"
+newest first, with an "agent" for those that aren't Claude Code. `state` is "thinking", "tool" (a step is running), "asking"
 (it's waiting on your answer to a question or its plan), or "done"
 (the turn ended, or was interrupted, `doneAt` ms ago at most DONE_KEPT).
 `startedAt` is when you sent the turn's prompt, or when its first step
 started if the prompt is out of reach.
 
 Only the tail of a transcript is read when it's first seen, then what's
-added to it. A session nothing's written to for IDLE seconds is dropped
-(a permission prompt left waiting, or a closed window), or ASKING_IDLE
-while it waits on your answer.
+added to it. A session whose program has gone is dropped at once, as is one nothing's
+been written to for IDLE seconds, or ASKING_IDLE while it waits on your answer.
+
+Sessions on another computer arrive through eshos-agent-light, when set up.
 """
 import calendar
 import glob
@@ -27,6 +28,7 @@ import time
 
 sys.dont_write_bytecode = True
 import codex_live  # noqa: E402  (eshos: Codex beside Claude Code)
+import opencode_live  # noqa: E402  (eshos: and OpenCode)
 
 POLL = 0.5          # seconds between looks at the sessions in play
 RELIST = 3          # seconds between looks for new transcripts
@@ -163,35 +165,120 @@ def roots():
 Codex = codex_live.session_class(Session, iso_ms)
 
 
+def process_start(pid):
+    try:
+        with open("/proc/%d/stat" % pid) as handle:
+            return handle.read().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return None
+
+
+def claude_open():
+    """The sessions a running Claude Code holds, with what started each, or
+    None if it doesn't say."""
+    found, says = {}, False
+    for root in [os.environ.get("CLAUDE_CONFIG_DIR", "")] + glob.glob(os.path.expanduser("~/.claude*")):
+        folder = os.path.join(root, "sessions") if root else ""
+        if not folder or not os.path.isdir(folder):
+            continue
+        says = True
+        for path in glob.glob(os.path.join(folder, "*.json")):
+            if not os.path.isdir("/proc/" + os.path.basename(path)[:-5]):
+                continue
+            try:
+                with open(path) as handle:
+                    record = json.load(handle)
+                start = process_start(int(record["pid"]))
+                # The number may be another program's by now.
+                if start and record.get("procStart") in (None, start):
+                    found[record["sessionId"]] = record.get("entrypoint")
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+    return found if says else None
+
+
+# How long a list of other computers' sessions stays good.
+REMOTE_STALE = 10
+
+
+def remote():
+    """What eshos-agent-light was sent by other computers."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid()
+    found = []
+    for path in glob.glob(os.path.join(runtime, "eshos-agent-light", "from-*")):
+        try:
+            if "." not in os.path.basename(path) and time.time() - os.path.getmtime(path) < REMOTE_STALE:
+                with open(path) as handle:
+                    found += json.load(handle)["sessions"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    return found
+
+
+class Scanner:
+    """This computer's sessions, newest first."""
+
+    def __init__(self):
+        self.sessions, self.hot, self.listed = {}, [], 0
+        self.opencode = opencode_live.OpenCode(DONE_KEPT)
+
+    def look(self):
+        now = time.time()
+        if now - self.listed >= RELIST:
+            self.listed = now
+            # Followed as long as one could still be shown: a question can
+            # wait on you longer than a session may otherwise sit quiet.
+            self.hot = [p for r in roots() for p in glob.glob(os.path.join(r, "*", "*.jsonl"))
+                        if now - mtime_ms(p) / 1000 < max(IDLE, ASKING_IDLE)]
+            self.hot += codex_live.recent(now, max(IDLE, ASKING_IDLE))
+        for path in self.hot:
+            if path not in self.sessions:
+                self.sessions[path] = (Codex if codex_live.owns(path) else Session)(path)
+            self.sessions[path].read()
+        # Forgotten once they've gone quiet, so the next look reads them afresh.
+        for path in [p for p in self.sessions if p not in self.hot]:
+            del self.sessions[path]
+        stamp = now_ms()
+        shown = [s for s in self.sessions.values() if s.shown(stamp)]
+        # Closed in the middle of a turn: nothing says so in its transcript.
+        claude, rollouts = None, None
+        if any(s.state != "done" for s in shown):
+            claude, rollouts = claude_open(), codex_live.open_rollouts()
+
+        def alive(s):
+            if s.state == "done":
+                return True
+            if codex_live.owns(s.path):
+                return s.path in rollouts
+            return claude is None or s.id in claude
+
+        found = [dict(s.snapshot(), updated=s.updated) for s in shown if alive(s)]
+        opencode = self.opencode.sessions()
+        # OpenCode may run Claude Code under its own session: one turn, shown
+        # as OpenCode's.
+        if claude and any(s["state"] != "done" for s in opencode):
+            found = [s for s in found if claude.get(s["id"]) != "opencode"]
+        return sorted(found + opencode, key=lambda s: -s["updated"])
+
+
+def public(session):
+    return {k: v for k, v in session.items() if k != "updated"}
+
+
 def main():
-    sessions, hot, last, listed = {}, [], None, 0
+    scanner, last = Scanner(), None
     while True:
         if os.getppid() == 1:
             return
-        now = time.time()
-        if now - listed >= RELIST:
-            listed = now
-            # Followed as long as one could still be shown: a question can
-            # wait on you longer than a session may otherwise sit quiet.
-            hot = [p for r in roots() for p in glob.glob(os.path.join(r, "*", "*.jsonl"))
-                   if now - os.path.getmtime(p) < max(IDLE, ASKING_IDLE)]
-            hot += codex_live.recent(now, max(IDLE, ASKING_IDLE))
-        for path in hot:
-            if path not in sessions:
-                sessions[path] = (Codex if codex_live.owns(path) else Session)(path)
-            sessions[path].read()
-        stamp = now_ms()
-        shown = sorted((s for s in sessions.values() if s.shown(stamp)), key=lambda s: -s.updated)
-        out = json.dumps({"sessions": [s.snapshot() for s in shown[:MAX_SESSIONS]]}, separators=(",", ":"))
+        sessions = [public(s) for s in scanner.look()] + remote()
+        sessions.sort(key=lambda s: (s["state"] == "done", s["state"] != "asking", -s["startedAt"]))
+        out = json.dumps({"sessions": sessions[:MAX_SESSIONS]}, separators=(",", ":"))
         if out != last:
             last = out
             try:
                 print(out, flush=True)
             except BrokenPipeError:
                 os._exit(0)
-        # Forgotten once they've gone quiet, so the next look reads them afresh.
-        for path in [p for p in sessions if p not in hot]:
-            del sessions[path]
         time.sleep(POLL)
 
 

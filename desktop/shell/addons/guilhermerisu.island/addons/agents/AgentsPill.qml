@@ -15,6 +15,7 @@ Item {
   readonly property string phase: agents.live ? agents.live.state : ""
   readonly property bool done: phase === "done"
   readonly property bool codex: !!agents.live && agents.live.agent === "codex"  // eshos
+  readonly property bool opencode: !!agents.live && agents.live.agent === "opencode"  // eshos
   readonly property string mood: ({ done: "done", asking: "wave", tool: "walk" })[phase] || "think"
 
   opacity: agents.pillShown ? 1 : 0
@@ -36,9 +37,9 @@ Item {
     anchors.leftMargin: 14
     y: Math.round((parent.height - height) / 2) + 1
     color: pill.ink
-    visible: !pill.codex
+    visible: !pill.codex && !pill.opencode
     mood: pill.mood
-    running: pill.agents.pillShown && !pill.codex
+    running: pill.agents.pillShown && !pill.codex && !pill.opencode
     opacity: reveal.leadingIn
     PillPart { progress: reveal.leadingIn }
   }
@@ -52,6 +53,19 @@ Item {
     visible: pill.codex
     mood: pill.mood
     running: pill.agents.pillShown && pill.codex
+    opacity: reveal.leadingIn
+    PillPart { progress: reveal.leadingIn }
+  }
+
+  // And OpenCode.
+  OpenCodeMascot {
+    anchors.left: parent.left
+    anchors.leftMargin: 20
+    y: Math.round((parent.height - height) / 2)
+    color: pill.ink
+    visible: pill.opencode
+    mood: pill.mood
+    running: pill.agents.pillShown && pill.opencode
     opacity: reveal.leadingIn
     PillPart { progress: reveal.leadingIn }
   }

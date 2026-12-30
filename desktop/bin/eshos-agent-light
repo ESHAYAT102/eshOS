@@ -1,0 +1,230 @@
+#!/usr/bin/python3
+
+# eshos:summary=Show on the Caps Lock light whether an AI agent is working or waiting for you
+# eshos:args=run | report <host> | receive <name> | set <working|waiting|off> [name] | status
+# eshos:hidden=true
+
+"""Light on: an agent is working. Blinking: one is waiting for your answer.
+Otherwise the light is left to Caps Lock.
+
+  run              drive the light (the computer with the keyboard)
+  report <host>    send this computer's agents to <host> over SSH
+  receive <name>   the other end of `report`
+  set ...          for agents that are not followed by themselves
+  status           what the agents are doing now
+
+Claude Code, Codex and OpenCode are followed by live.py from the island's
+Agents addon.
+"""
+import glob
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+
+sys.dont_write_bytecode = True
+
+BLINK = 0.5   # seconds on, then off, while an agent waits
+TICK = 0.1
+STALE = 10    # seconds after which a silent computer no longer counts
+RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid(), "eshos-agent-light")
+HERE = os.path.dirname(os.path.realpath(__file__))
+
+
+def strongest(states):
+    states = set(states)
+    return "waiting" if "waiting" in states else "working" if "working" in states else "off"
+
+
+def scanner():
+    """Claude Code, Codex and OpenCode, read the way the island reads them."""
+    for folder in (HERE, os.path.join(os.environ.get("ESHOS_PATH", "/usr/share/eshos"),
+                                      "shell/addons/guilhermerisu.island/addons/agents")):
+        if os.path.isfile(os.path.join(folder, "live.py")):
+            sys.path.insert(0, folder)
+            break
+    import live
+    return live, live.Scanner()
+
+
+def summary(sessions):
+    return strongest("waiting" if s["state"] == "asking" else "working" for s in sessions if s["state"] != "done")
+
+
+def files():
+    """What was set by hand or sent by another computer."""
+    found = []
+    now = time.time()
+    for path in glob.glob(os.path.join(RUNTIME, "*")):
+        name = os.path.basename(path)
+        if "." in name:
+            continue
+        try:
+            # Another computer repeats itself; a hand-set state stays for a day at most.
+            limit = STALE if name.startswith("from-") else 24 * 3600
+            if now - os.path.getmtime(path) < limit:
+                with open(path) as handle:
+                    text = handle.read().strip()
+                found.append(json.loads(text)["state"] if name.startswith("from-") else text)
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    return found
+
+
+def save(name, state):
+    os.makedirs(RUNTIME, mode=0o700, exist_ok=True)
+    path = os.path.join(RUNTIME, os.path.basename(name).replace(".", "-"))
+    with open(path + ".tmp", "w") as handle:
+        handle.write(state)
+    os.replace(path + ".tmp", path)
+
+
+def caps_lock_is_on():
+    env = dict(os.environ)
+    if "HYPRLAND_INSTANCE_SIGNATURE" not in env:
+        found = sorted(glob.glob(os.path.join(os.path.dirname(RUNTIME), "hypr", "*")), key=os.path.getmtime)
+        if found:
+            env["HYPRLAND_INSTANCE_SIGNATURE"] = os.path.basename(found[-1])
+    try:
+        out = subprocess.run(["hyprctl", "devices", "-j"], env=env, capture_output=True, text=True, timeout=3).stdout
+        return any(k.get("capsLock") for k in json.loads(out)["keyboards"])
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        return False
+
+
+def run():
+    from gi.repository import Gio, GLib
+
+    lights = [os.path.basename(p) for p in glob.glob("/sys/class/leds/*::capslock")]
+    if not lights:
+        sys.exit("eshos-agent-light: this computer has no Caps Lock light")
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+
+    handles = {}
+    os.makedirs(RUNTIME, mode=0o700, exist_ok=True)
+    override = os.path.join(RUNTIME, "caps.override")
+    last_write = 0
+    requested = None
+
+    def publish(value):
+        nonlocal requested, last_write
+        now = time.monotonic()
+        if value == requested and now - last_write < 1:
+            return
+        if value is None:
+            try:
+                os.unlink(override)
+            except FileNotFoundError:
+                pass
+        else:
+            save_override = override + ".tmp"
+            with open(save_override, "w") as handle:
+                handle.write("1" if value else "0")
+            os.replace(save_override, override)
+        requested, last_write = value, now
+
+    def show(on):
+        for light in lights:
+            try:
+                # Keep the descriptor open. Only read the LED, never key events.
+                if light not in handles:
+                    handles[light] = open("/sys/class/leds/%s/brightness" % light, "rb", buffering=0)
+                if (os.pread(handles[light].fileno(), 16, 0).strip() != b"0") == on:
+                    continue
+                # logind lets the signed-in person set a light without root.
+                bus.call_sync("org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+                              "org.freedesktop.login1.Session", "SetBrightness",
+                              GLib.Variant("(ssu)", ("leds", light, int(on))), None,
+                              Gio.DBusCallFlags.NONE, 2000, None)
+            except (OSError, GLib.Error) as error:
+                if light in handles:
+                    handles.pop(light).close()
+                print("eshos-agent-light:", error, file=sys.stderr, flush=True)
+                time.sleep(5)
+
+    now_state = ["off"]
+
+    def follow():
+        _, look = scanner()
+        while True:
+            try:
+                now_state[0] = strongest([summary(look.look())] + files())
+            except Exception as error:  # a broken transcript must not stop the light
+                print("eshos-agent-light:", error, file=sys.stderr, flush=True)
+            time.sleep(1)
+
+    threading.Thread(target=follow, daemon=True).start()
+    shown = "off"
+    publish(None)
+    try:
+        while True:
+            state = now_state[0]
+            if state != "off":
+                on = state == "working" or int(time.monotonic() / BLINK) % 2 == 0
+                publish(on)
+                show(on)
+            elif shown != "off":
+                publish(None)
+                show(caps_lock_is_on())
+            shown = state
+            time.sleep(TICK)
+    finally:
+        if shown != "off":
+            publish(None)
+            show(caps_lock_is_on())
+
+
+def report(host):
+    name = os.uname().nodename.split(".")[0]
+    live, look = scanner()
+    link = subprocess.Popen(
+        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
+         host, "PATH=\"$HOME/.local/bin:$PATH\" eshos-agent-light receive " + "".join(c for c in name if c.isalnum() or c == "-")],
+        stdin=subprocess.PIPE, text=True)
+    sent, at = None, 0
+    while link.poll() is None:
+        sessions = look.look()
+        state = json.dumps({"state": summary(sessions),
+                            "sessions": [live.public(s) for s in sessions[:live.MAX_SESSIONS]]}, separators=(",", ":"))
+        if state != sent or time.monotonic() - at > STALE / 3:
+            try:
+                link.stdin.write(state + "\n")
+                link.stdin.flush()
+            except BrokenPipeError:
+                break
+            sent, at = state, time.monotonic()
+        time.sleep(1)
+    sys.exit(1)
+
+
+def receive(name):
+    try:
+        for line in sys.stdin:
+            save("from-" + name, line.strip())
+    finally:
+        save("from-" + name, '{"state":"off","sessions":[]}')
+
+
+def main(args):
+    if args == ["run"]:
+        import signal
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        run()
+    elif len(args) == 2 and args[0] == "report":
+        report(args[1])
+    elif len(args) == 2 and args[0] == "receive":
+        receive(args[1])
+    elif len(args) in (2, 3) and args[0] == "set" and args[1] in ("working", "waiting", "off"):
+        save("set-" + (args[2] if len(args) == 3 else "agent"), args[1])
+    elif args == ["status"]:
+        here = summary(scanner()[1].look())
+        print("here:", here)
+        print("light:", strongest([here] + files()))
+    else:
+        sys.exit("Usage: eshos-agent-light run | report <host> | receive <name> | set <working|waiting|off> [name] | status")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -1,0 +1,12 @@
+[Unit]
+Description=Show coding agent activity on the Caps Lock light
+ConditionPathExistsGlob=/sys/class/leds/*::capslock
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/eshos-agent-light run
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

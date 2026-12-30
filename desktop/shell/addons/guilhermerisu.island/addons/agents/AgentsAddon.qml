@@ -22,7 +22,8 @@ Addon {
   // colorful; amber while it waits on you.
   readonly property color ink: asking ? host.theme.system.orange
     : !host.settings.colorfulLiveActivities ? host.theme.accent
-    : live && live.agent === "codex" ? host.theme.system.blue : "#d97757"  // eshos: Codex
+    : live && live.agent === "codex" ? host.theme.system.blue  // eshos: Codex
+    : live && live.agent === "opencode" ? host.theme.text : "#d97757"  // eshos: OpenCode
   // Drawn with the picked agent's logo, not the addon's, at its size; the
   // pane leads with the agent as its own header (see AgentsPage).
   settingsPages: [{
