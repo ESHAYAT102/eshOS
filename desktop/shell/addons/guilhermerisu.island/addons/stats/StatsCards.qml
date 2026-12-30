@@ -1,9 +1,9 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import "../../components"
 import "../../views/settings/controls"
-import qs.Ui as Ui
 
 // The System Stats cards (CPU, memory, GPU, thermal, storage) with their
 // "Loading…" state and the figures' formatting, shared by the Settings pane
@@ -58,11 +58,11 @@ ColumnLayout {
   function capitalized(name) { return name.charAt(0).toUpperCase() + name.slice(1) }
   function round(v) { return v === null || v === undefined ? "—" : Math.round(v) + "%" }
 
-  // Until the first reading comes in (about a second), three dots in place of
+  // Until the first reading comes in (about a second), a spinner in place of
   // the groups, so nothing shows empty or jumps as it fills; then they all
   // fade in at once and the rings sweep up from zero.
   readonly property bool ready: !!latest
-  // They fade out over the groups as they fade in: they give up their
+  // The spinner fades out over the groups as they fade in: it gives up its
   // height at once and stays drawn where it was until it's gone.
   Item {
     id: loading
@@ -75,10 +75,32 @@ ColumnLayout {
       anchors.horizontalCenter: parent.horizontalCenter
       y: 120 - height / 2
       spacing: 10
-      Ui.WaveDots {
+      Item {
+        id: spinner
         anchors.horizontalCenter: parent.horizontalCenter
-        color: cards.view.textMuted
-        running: loading.visible && cards.shown
+        width: 22
+        height: 22
+        Shape {
+          anchors.fill: parent
+          preferredRendererType: Shape.CurveRenderer
+          ShapePath {
+            fillColor: "transparent"
+            strokeColor: cards.view.textMuted
+            strokeWidth: 2.5
+            capStyle: ShapePath.RoundCap
+            PathAngleArc {
+              centerX: 11; centerY: 11; radiusX: 9; radiusY: 9
+              startAngle: 0; sweepAngle: 270
+            }
+          }
+        }
+        RotationAnimator on rotation {
+          running: loading.visible && cards.shown
+          from: 0
+          to: 360
+          duration: 900
+          loops: Animation.Infinite
+        }
       }
       Text {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -96,7 +118,7 @@ ColumnLayout {
   ColumnLayout {
     Layout.fillWidth: true
     spacing: 20
-    // Takes back the spacing after the collapsed dots while they fade.
+    // Takes back the spacing after the collapsed spinner while it fades.
     Layout.topMargin: loading.visible ? -cards.spacing : 0
     opacity: cards.ready ? 1 : 0
     visible: opacity > 0.01

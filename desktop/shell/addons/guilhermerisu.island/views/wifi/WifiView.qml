@@ -4,7 +4,6 @@ import "../../components"
 import "../../services"
 import Quickshell.Io
 import Quickshell.Networking
-import qs.Ui as Ui
 
 // Wi-Fi networks, opened from the Control Center's Wi-Fi tile, laid out like
 // macOS's Wi-Fi module: Known Networks (the connected one first),
@@ -390,12 +389,19 @@ ColumnLayout {
               anchors.verticalCenter: parent.verticalCenter
               spacing: 8
               visible: !!row.modelData.toggle
-              Ui.WaveDots {
+              Text {
+                id: spinner
                 anchors.verticalCenter: parent.verticalCenter
                 visible: wf.scanning
-                running: visible && wf.active
+                text: "󰑓"
                 color: wf.textMuted
-                dot: wf.host.theme.px(3.5)
+                font.family: wf.iconFont
+                font.pixelSize: wf.host.theme.px(14)
+                AmbientRotation {
+                  target: spinner
+                  period: 1200
+                  running: spinner.visible && wf.active
+                }
               }
               Chevron {
                 anchors.verticalCenter: parent.verticalCenter

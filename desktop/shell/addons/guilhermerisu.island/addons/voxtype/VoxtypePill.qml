@@ -1,9 +1,8 @@
 import QtQuick
 import "../../components"
-import qs.Ui as Ui
 
 // Voxtype on the island (see VoxtypeAddon): recording, a pulsing red dot, level
-// bars and the length; transcribing, three rising dots and "Transcribing". The ×
+// bars and the length; transcribing, a spinner and "Transcribing". The ×
 // cancels what's being recorded.
 Item {
   id: pill
@@ -17,7 +16,7 @@ Item {
   visible: opacity > 0.01
   Behavior on opacity { MotionAnimation { theme: pill.theme; pace: "fade"; curve: "fade" } }
 
-  // Leading: the recording dot, or three dots while transcribing.
+  // Leading: the recording dot, or the spinner while transcribing.
   Item {
     id: lead
     anchors.left: parent.left
@@ -55,12 +54,26 @@ Item {
         }
       }
     }
-    Ui.WaveDots {
-      anchors.centerIn: parent
-      dot: 4
-      color: Qt.rgba(1, 1, 1, 0.9)
+    // Spinner: an arc turning.
+    Canvas {
+      id: spinner
+      anchors.fill: parent
       visible: !pill.recording
-      running: visible && pill.vox.pillShown
+      onPaint: {
+        var c = getContext("2d")
+        c.reset()
+        c.lineWidth = 2.5
+        c.lineCap = "round"
+        c.strokeStyle = Qt.rgba(1, 1, 1, 0.9)
+        c.beginPath()
+        c.arc(width / 2, height / 2, 7.5, 0, Math.PI * 1.4)
+        c.stroke()
+      }
+      RotationAnimator on rotation {
+        running: !pill.recording && pill.visible
+        loops: Animation.Infinite
+        from: 0; to: 360; duration: 900
+      }
     }
   }
 

@@ -516,19 +516,17 @@ Item {
                 Text {
                   textFormat: Text.PlainText
                   anchors.centerIn: parent
-                  text: root.loadingOptions ? "" : "󰑐"
+                  text: root.loadingOptions ? "󰦖" : "󰑐"
                   color: root.foreground
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.body
 
-                }
-
-                WaveDots {
-                  anchors.centerIn: parent
-                  visible: root.loadingOptions
-                  running: visible && !Style.reduceMotion
-                  color: root.foreground
-                  dot: Style.space(3)
+                  RotationAnimator on rotation {
+                    running: root.loadingOptions && !Style.reduceMotion
+                    from: 0; to: 360
+                    duration: Style.duration(800)
+                    loops: Animation.Infinite
+                  }
                 }
 
                 HoverHandler { id: refreshHover }

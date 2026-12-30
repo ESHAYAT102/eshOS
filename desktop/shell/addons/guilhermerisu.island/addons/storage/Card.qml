@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Shapes
 import "StorageLogic.js" as L
 import "Dither"
-import qs.Ui as Ui
 
 // The storage view shows the used/total header, an info line, a
 // nine-segment ordered-dither bar, a 3x3 legend and a footer that suggests
@@ -332,8 +331,9 @@ Item {
     y: 571 * root.s; width: 1168 * root.s; height: 115 * root.s
     // looking for things
     Item { opacity: root.v ? root.v.ms : 0; visible: opacity > 0.004
-      Ui.WaveDots { x: 46 * root.s; y: (616 - 571 + 13.5) * root.s - height / 2
-        dot: 6.4 * root.s; color: "#6f7176"; running: visible
+      Image { id: spinner; x: 46 * root.s; y: (616 - 571) * root.s; width: 27 * root.s; height: 27 * root.s
+        source: Qt.resolvedUrl("icons/spin.svg"); sourceSize: Qt.size(27 * root.k, 27 * root.k)
+        RotationAnimator on rotation { from: 0; to: 360; duration: 1000; loops: Animation.Infinite; running: spinner.visible }
       }
       SText { s: root.s; px: 22.5; x: 88 * root.s; baselineY: 637.5 - 571; color: "#6f7176"; text: "Looking for things you can clear" }
     }

@@ -718,12 +718,21 @@ Panel {
               }
             }
 
-            WaveDots {
+            Text {
               visible: root.savingLocation
+              textFormat: Text.PlainText
               anchors.centerIn: locationEditActions
-              running: visible && !Style.reduceMotion
+              text: "󰦖"
+              font.family: root.bar.fontFamily
               color: Qt.darker(root.bar.foreground, 1.4)
-              dot: Style.space(4)
+              font.pixelSize: Style.font.bodySmall
+
+              RotationAnimator on rotation {
+                running: root.savingLocation && !Style.reduceMotion
+                from: 0; to: 360
+                duration: Style.duration(800)
+                loops: Animation.Infinite
+              }
             }
           }
 

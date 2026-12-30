@@ -1452,7 +1452,7 @@ Panel {
       Text {
         id: exitNodeGlyph
         textFormat: Text.PlainText
-        text: exitNodeRow.settingExitNode ? "" : exitNodeRow.addMullvad ? "+" : (peer && peer.Mullvad === true ? "󰖂" : "󱇢")
+        text: exitNodeRow.addMullvad ? "+" : (peer && peer.Mullvad === true ? "󰖂" : "󱇢")
         color: exitNodeRow.activeExitNode || exitNodeRow.settingExitNode || exitNodeRow.addMullvad ? root.foreground : root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
@@ -1460,13 +1460,15 @@ Panel {
         horizontalAlignment: Text.AlignHCenter
         anchors.verticalCenter: parent.verticalCenter
 
-        WaveDots {
-          anchors.centerIn: parent
-          visible: exitNodeRow.settingExitNode
-          running: visible && !Style.reduceMotion
-          color: exitNodeGlyph.color
-          dot: Style.space(4)
+        NumberAnimation on rotation {
+          running: exitNodeRow.settingExitNode && !Style.reduceMotion
+          from: 0
+          to: 360
+          duration: Style.duration(900)
+          loops: Animation.Infinite
         }
+
+        onRotationChanged: if (!exitNodeRow.settingExitNode && rotation !== 0) rotation = 0
       }
 
       Text {

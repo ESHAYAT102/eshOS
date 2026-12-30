@@ -3,12 +3,11 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "../../components"
-import qs.Ui as Ui
 
 // Siri-style answers: a question typed in the launcher is sent to the chosen
 // AI through its command-line tool, signed in with your own account (Claude
 // Code's `claude -p`, `codex exec`, or Gemini / Antigravity's `agy -p`). Like Siri in the
-// Dynamic Island, a compact pill with rising dots while it thinks, then the
+// Dynamic Island, a compact ring while it thinks, then the
 // answer in large type as it arrives (Claude and Gemini stream word by word; Codex
 // answers at once). Copy appears on hover. Esc closes (and stops a pending
 // answer).
@@ -176,7 +175,7 @@ Item {
     anchors.right: parent.right
     spacing: 14
 
-    // Room for the dots (drawn over the layout, below) while it thinks.
+    // Room for the ring while it thinks.
     Item {
       visible: answer.thinking
       Layout.preferredWidth: 36
@@ -217,18 +216,29 @@ Item {
     }
   }
 
-  // Thinking: three rising dots in a compact pill. Over the layout rather
-  // than in it, so they fade out on top of the first words instead of pushing
-  // them down; they keep moving until they're gone.
-  Ui.WaveDots {
-    id: dots
+  // Fade over the first words without shifting the answer.
+  Canvas {
+    id: ring
     x: 8
     y: 6
-    color: answer.host.theme.accent
+    width: 24
+    height: 24
+    readonly property color ink: answer.host.theme.accent
+    onInkChanged: requestPaint()
+    onPaint: {
+      var c = getContext("2d")
+      c.reset()
+      c.lineWidth = 2.5
+      c.lineCap = "round"
+      c.strokeStyle = ink
+      c.beginPath()
+      c.arc(12, 12, 10, 0, Math.PI * 1.4)
+      c.stroke()
+    }
     opacity: answer.thinking ? 1 : 0
     visible: opacity > 0.01
     Behavior on opacity { MotionAnimation { theme: answer.host.theme; pace: answer.thinking ? "fade" : "exit"; curve: "fade" } }
-    running: visible && answer.active
+    AmbientRotation { target: ring; running: ring.visible && answer.active }
   }
 
   // Copy: out of the way until you hover, floating over the bottom corner so
