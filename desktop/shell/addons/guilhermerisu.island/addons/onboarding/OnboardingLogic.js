@@ -15,6 +15,9 @@ var STEPS = [
   { id: "github", title: "GitHub", line: "Sign in the GitHub command line and git.", glyph: "" },
   { id: "gitlab", title: "GitLab", line: "Your own server and an access token.", glyph: "" },
   { id: "zapfast", title: "ZapFast", line: "Link WhatsApp from your phone.", glyph: "󰖣" },
+  { id: "pilot", tutorial: true, title: "Meet Pilot", line: "Pilot can click, type, and navigate apps for you. Say or type a request like:", glyph: "󰍬" },
+  { id: "light-working", tutorial: true, title: "Your agent is working", line: "The Caps Lock light stays on while Pilot or another AI agent is working.\nYou can keep typing as usual.", glyph: "" },
+  { id: "light-waiting", tutorial: true, title: "Your agent needs you", line: "The light pulses when Pilot needs your approval or another agent has a question.\nIt turns steady again when work resumes.", glyph: "" },
   { id: "shortcuts", title: "Shortcuts", line: "Press each one to try it.", glyph: "󰌌" },
   { id: "done", title: "You're all set", line: "", glyph: "󰄬" }
 ]
@@ -54,7 +57,7 @@ function neighbour(from, direction, info, results) {
 // What is left to do, for the last screen.
 function unfinished(info, results) {
   return STEPS.slice(1, -1).filter(function(step) {
-    return results[step.id] !== "done" && !(info[step.id] && info[step.id].done)
+    return !step.tutorial && results[step.id] !== "done" && !(info[step.id] && info[step.id].done)
   }).map(function(step) {
     var failed = step.id === "apps" && info.apps && info.apps.failed && info.apps.failed.length
     return { id: step.id, title: step.title, reason: skipReason(step.id, info, results) || (failed ? "Some failed" : "Skipped") }

@@ -67,6 +67,7 @@ Addon {
     checkCurrent()
   }
   function forward() {
+    if (step.tutorial) mark(currentId, "done")
     if (currentId !== "welcome" && !isDone(currentId) && results[currentId] === undefined) mark(currentId, "skipped")
     goTo(Logic.neighbour(index, 1, info, results))
   }
@@ -130,6 +131,7 @@ Addon {
     }
   }
   function checkCurrent() {
+    if (step.tutorial) return
     if (oneCheck.running || ["welcome", "shortcuts", "done"].indexOf(currentId) !== -1) return
     oneCheck.command = ["eshos-onboarding", "check", currentId]
     oneCheck.running = true
@@ -366,7 +368,7 @@ Addon {
     var next = Object.assign({}, pressed)
     next[id] = true
     pressed = next
-    if (next.menu && next.apps && next.terminal && next.screenshot) mark("shortcuts", "done")
+    if (next.menu && next.screenshot) mark("shortcuts", "done")
   }
   readonly property bool trying: started && !finished && currentId === "shortcuts"
   Connections {
@@ -374,10 +376,8 @@ Addon {
     enabled: onboarding.trying
     function onRawEvent(event) {
       var name = String(event.name || ""), data = String(event.data || "")
-      if (name === "openwindow" && /ghostty/i.test(data)) { onboarding.hit("terminal"); onboarding.collapse(); comeBack.restart() }
-      else if (name === "openlayer" && data === "vicinae") { onboarding.hit("apps"); onboarding.collapse() }
-      else if (name === "openlayer" && data === "omasnap") { onboarding.hit("screenshot"); onboarding.collapse() }
-      else if (name === "closelayer" && (data === "vicinae" || data === "omasnap")) comeBack.restart()
+      if (name === "openlayer" && data === "omasnap") { onboarding.hit("screenshot"); onboarding.collapse() }
+      else if (name === "closelayer" && data === "omasnap") comeBack.restart()
     }
   }
   Timer { id: comeBack; interval: 2200; onTriggered: onboarding.reopen() }

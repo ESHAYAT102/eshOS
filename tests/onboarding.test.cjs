@@ -8,14 +8,16 @@ const source = fs.readFileSync(path.join(__dirname,
 const logic = new Function(source + "; return { STEPS, indexOf, skipReason, neighbour, unfinished }")()
 const at = logic.indexOf
 assert.deepStrictEqual(logic.STEPS.map((s) => s.id), ["welcome", "face", "internet", "apps", "update", "tailscale", "claude",
-  "codex", "github", "gitlab", "zapfast", "shortcuts", "done"])
+  "codex", "github", "gitlab", "zapfast", "pilot", "light-working", "light-waiting", "shortcuts", "done"])
+assert.strictEqual(logic.neighbour(at("light-waiting"), 1, {}, {}), at("shortcuts"))
+assert.strictEqual(logic.neighbour(at("done"), -1, {}, {}), at("shortcuts"))
 // Without a camera the face step is passed over, both ways.
 const noCamera = { face: { camera: false, done: false } }
 assert.strictEqual(logic.neighbour(at("welcome"), 1, noCamera, {}), at("internet"))
 assert.strictEqual(logic.neighbour(at("internet"), -1, noCamera, {}), at("welcome"))
 // Skipping the internet passes over everything that needs it.
 const offline = { internet: "skipped" }
-assert.strictEqual(logic.neighbour(at("internet"), 1, {}, offline), at("shortcuts"))
+assert.strictEqual(logic.neighbour(at("internet"), 1, {}, offline), at("pilot"))
 // ... unless a cable turned up since.
 assert.strictEqual(logic.neighbour(at("internet"), 1, { internet: { done: true } }, offline), at("apps"))
 assert.strictEqual(logic.neighbour(at("done"), 1, {}, {}), at("done"))

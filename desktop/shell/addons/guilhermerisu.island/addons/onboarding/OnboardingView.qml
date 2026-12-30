@@ -158,7 +158,8 @@ Item {
         var id = view.step.id
         var file = id === "welcome" ? "WelcomeStep" : id === "face" ? "FaceStep" : id === "internet" ? "WifiStep"
           : id === "apps" ? "AppsStep" : id === "update" ? "UpdateStep" : id === "tailscale" ? "TailscaleStep" : id === "shortcuts" ? "ShortcutsStep"
-          : id === "done" ? "DoneStep" : "SigninStep"
+          : id === "pilot" ? "PilotStep"
+          : view.step.tutorial ? "LightStep" : id === "done" ? "DoneStep" : "SigninStep"
         return Qt.resolvedUrl("steps/" + file + ".qml")
       }
       onLoaded: {

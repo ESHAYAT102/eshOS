@@ -5,13 +5,10 @@ Step {
   id: step
   readonly property var shortcuts: [
     { id: "menu", keys: ["Super", "Space"], label: "The menu, on the notch" },
-    { id: "apps", keys: ["Alt", "Space"], label: "Search apps and more" },
-    { id: "terminal", keys: ["Super", "Enter"], label: "A terminal" },
     { id: "screenshot", keys: ["Super", "Print"], label: "A screenshot (Esc to close)" }
   ]
   readonly property bool done: !!setup && setup.isDone("shortcuts")
   ready: done
-  // Enter does nothing here until all are tried: Super+Enter opens a terminal.
 
   Column {
     anchors.horizontalCenter: parent.horizontalCenter
