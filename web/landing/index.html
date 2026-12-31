@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>eshOS: the desktop that lives in the island</title>
+<meta name="description" content="An Arch Linux system with a Hyprland desktop that lives in the island.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="island" id="island" aria-label="Main">
+  <a href="#top" class="brand">eshOS</a>
+  <canvas id="mini" width="56" height="24" aria-hidden="true"></canvas>
+  <span class="links"><a href="#island-tour">Island</a><a href="#pilot">Pilot</a><a href="#features">Features</a></span>
+  <a class="get" href="https://eshos.eshayat.com/download">Download</a>
+</nav>
+
+<header id="top" class="hero">
+  <div class="orb"><canvas id="orb" role="img" aria-label="A sphere of small lights. Move over it or press it."></canvas></div>
+  <h1>Your whole desktop,<br>in one island.</h1>
+  <p>eshOS is Arch Linux with a Hyprland desktop. No bar, no dock, no widgets.</p>
+  <div class="actions">
+    <a class="btn solid" href="https://eshos.eshayat.com/download">Download eshOS</a>
+    <a class="btn" href="https://github.com/ESHAYAT102/eshOS">Source on GitHub</a>
+  </div>
+  <p class="meta">Version 8.8 · 4.1 GiB · x86_64 · <a href="https://eshos.eshayat.com/download.sha256">SHA-256</a></p>
+</header>
+
+<main>
+  <section id="island-tour" class="reveal">
+    <h2>Everything opens here</h2>
+    <p class="lead">Menus, search, controls, themes and passwords all grow out of the same small pill.</p>
+    <div class="tabs" role="group" aria-label="Screenshots">
+      <button aria-pressed="true" data-shot="welcome">Welcome</button>
+      <button aria-pressed="false" data-shot="menu">Menu</button>
+      <button aria-pressed="false" data-shot="control-center">Control center</button>
+      <button aria-pressed="false" data-shot="themes">Themes</button>
+      <button aria-pressed="false" data-shot="packages">Packages</button>
+      <button aria-pressed="false" data-shot="lock-screen">Lock screen</button>
+    </div>
+    <figure class="screen"><img id="shot" src="shots/welcome.webp" width="1280" height="800" alt="eshOS: Welcome"><canvas id="veil" aria-hidden="true"></canvas></figure>
+  </section>
+
+  <section id="pilot" class="reveal">
+    <h2>Say it. Pilot does it.</h2>
+    <p class="lead">Speak or type what you want done. Pilot reads the screen as text and works it with its own keyboard and pointer.</p>
+    <div class="pilot card">
+      <canvas id="wave" aria-hidden="true"></canvas>
+      <p id="said" aria-live="off">“open the downloads folder”</p>
+      <ul>
+        <li><b>Instant commands</b><span>“Workspace three” runs at once, without a model.</span></li>
+        <li><b>No API keys</b><span>The rest goes to Claude Code, Codex or OpenCode through your own sign-in.</span></li>
+        <li><b>Asks first</b><span>Before it sends, buys, deletes or runs a command.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="features" class="reveal">
+    <h2>Ready on the first start</h2>
+    <div class="columns">
+      <div class="card group">
+        <div class="row"><i><svg viewBox="0 0 24 24"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M9 10v1M15 10v1M9 15q3 2 6 0"/></svg></i><div><b>Face unlock</b><span>For the lock screen and sudo</span></div></div>
+        <div class="row"><i><svg viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z"/></svg></i><div><b>Encrypted disk</b><span>One password at startup</span></div></div>
+        <div class="row"><i><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-3-6M20 4v5h-5"/></svg></i><div><b>One update button</b><span>Takes a snapshot first</span></div></div>
+      </div>
+      <div class="card group">
+        <div class="row"><i><svg viewBox="0 0 24 24"><path d="M5 19l4-1L19 8l-3-3L6 15zM14 7l3 3"/></svg></i><div><b>Agent Center</b><span>Claude Code, Codex and OpenCode sessions</span></div></div>
+        <div class="row"><i><svg viewBox="0 0 24 24"><path d="M4 5h16v12H4zM9 21h6M12 17v4"/></svg></i><div><b>Desktop Recall</b><span>Apps reopen where you left them</span></div></div>
+        <div class="row"><i><svg viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></svg></i><div><b>Universal Clipboard</b><span>Between your eshOS machines</span></div></div>
+      </div>
+    </div>
+    <p class="apps">Zen, Ghostty, Neovim, tmux, Yazi, mpv, Tailscale, Vicinae and more are on the installer. Pick the rest during setup.</p>
+  </section>
+
+  <section class="reveal">
+    <h2>Before you install</h2>
+    <div class="card note">
+      <p><b>The installer erases the disk you choose.</b> Back up your files first.</p>
+      <p>You need an Intel or AMD computer with UEFI. Turn Secure Boot off to install; you can turn it on afterwards.</p>
+      <p>The installer is in English with a US keyboard layout. There is no dedicated NVIDIA driver.</p>
+      <p>eshOS is young and has been tested mostly in virtual machines.</p>
+    </div>
+  </section>
+
+  <section class="end reveal">
+    <h2>Try eshOS</h2>
+    <a class="btn solid" href="https://eshos.eshayat.com/download">Download eshOS 8.8</a>
+  </section>
+</main>
+
+<footer>Built on Arch Linux, Hyprland and Quickshell. The desktop began as a fork of Omarchy and the Island plugin.</footer>
+<script src="dots.js"></script>
+</body>
+</html>
