@@ -65,7 +65,7 @@ Item {
     { id: "audio", name: "Audio", icon: "󰕾", color: "#cba6f7", default: true, source: "audio/AudioAddon.qml",
       description: "Output volume from 0 to 150%, mute and outputs (show audio)" },
     { id: "hex", name: "Hex", icon: "󰍬", color: "#ff453a", default: true, source: "hex/HexAddon.qml",
-      description: "Dictation (Hex) recording and transcribing on the island" },
+      description: "Show Hex dictation status in Control Center" },
     { id: "updates", name: "Updates", icon: "󰚰", color: "#ff9f0a", default: true, source: "updates/UpdatesAddon.qml",
       description: "Tells you about pending system updates, and greys out the Control Center's update button when there are none" },
     { id: "storage", name: "Storage", icon: "󰋊", color: "#f97316", default: true, source: "storage/StorageAddon.qml",
