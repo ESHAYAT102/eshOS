@@ -112,32 +112,25 @@ Item {
       property real shown: level
       Behavior on shown { enabled: !drag.pressed; MotionAnimation { theme: view.theme; pace: "quick" } }
 
-      Rectangle {
+      DotField {
         id: track
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width
-        height: 10
-        radius: height / 2
-        color: view.theme.fill(drag.containsMouse ? "stronger" : "strong")
-        border.width: 1
-        border.color: view.theme.fill("quiet")
-        Behavior on color { MotionColorAnimation { theme: view.theme } }
-      }
-      Rectangle {
-        anchors.verticalCenter: parent.verticalCenter
-        height: track.height
-        radius: height / 2
-        width: Math.max(height, parent.width * slider.shown)
-        color: view.fillColor
-        Behavior on color { MotionColorAnimation { theme: view.theme } }
+        height: 8
+        mode: "level"
+        running: false
+        value: slider.shown
+        ink: view.fillColor
+        Behavior on ink { MotionColorAnimation { theme: view.theme } }
       }
       // 100%.
       Rectangle {
         x: slider.width / view.maxVolume - width / 2
-        anchors.verticalCenter: parent.verticalCenter
-        width: 2; height: track.height + 6
+        anchors.top: track.bottom
+        anchors.topMargin: 2
+        width: 2; height: 4
         radius: 1
-        color: view.volume > 1.0001 ? Qt.rgba(0, 0, 0, 0.35) : Qt.rgba(1, 1, 1, 0.35)
+        color: view.theme.secondary
       }
       Text {
         anchors.left: parent.left
