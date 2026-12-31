@@ -40,11 +40,9 @@ ListPicker {
       act.command = ["python3", agents.localPath("agent_center.py"), "answer", s.machine || "", s.id,
         s.ask.id, JSON.stringify(entry.option.value)]
       act.done = "Answer sent"
-    } else if (s.machine) {
-      host.showFeedback("That agent is on " + s.machine, 2200, "system")
-      return
     } else {
       act.command = ["python3", agents.localPath("agent_center.py"), "focus", s.agent || "claude", s.id, s.title || ""]
+      if (s.machine) act.command = act.command.concat([s.machine])
       act.done = ""
     }
     host.view = "rest"

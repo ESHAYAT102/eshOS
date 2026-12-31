@@ -1,7 +1,7 @@
 """What Agent Center does: answer a session's question, or go to its window.
 
   agent_center.py answer <machine or ""> <session> <question> <answer as JSON>
-  agent_center.py focus <agent> <session> <title>
+  agent_center.py focus <agent> <session> <title> [machine]
 """
 import glob
 import json
@@ -72,11 +72,28 @@ def pick(windows, agent, pid, title, parent=parent):
     return (named or found or [None])[0]
 
 
-def focus(agent, session, title):
+def pick_remote(windows, agent, title, machine):
+    """The window here that shows another computer's session, or None."""
+    # Only a terminal or the agent's app can show one: a web page may share its title.
+    terminals = [w for w in windows
+                 if any(name in w.get("class", "").lower() for name in ("ghostty", "kitty", "alacritty", "foot"))]
+    for word in (title, machine):
+        for window in terminals:
+            if word and word.lower() in window.get("title", "").lower():
+                return window
+    # OpenCode's app can be connected to another computer.
+    apps = [w for w in windows if "opencode" in w.get("class", "").lower()]
+    return apps[0] if agent == "opencode" and apps else None
+
+
+def focus(agent, session, title, machine=""):
     windows = json.loads(subprocess.check_output(["hyprctl", "clients", "-j"], timeout=4))
-    window = pick(windows, agent, None if agent == "opencode" else session_pid(agent, session), title)
+    if machine:
+        window = pick_remote(windows, agent, title, machine)
+    else:
+        window = pick(windows, agent, None if agent == "opencode" else session_pid(agent, session), title)
     if not window or not window.get("address", "").startswith("0x"):
-        raise ValueError("No window found for that session")
+        raise ValueError("That session is on " + machine if machine else "No window found for that session")
     subprocess.run(["hyprctl", "dispatch", 'hl.dsp.focus({ window = "address:%s" })' % window["address"]],
                    check=True, stdout=subprocess.DEVNULL, timeout=4)
 
@@ -85,7 +102,7 @@ if __name__ == "__main__":
     try:
         if len(sys.argv) == 6 and sys.argv[1] == "answer":
             answer(sys.argv[2], sys.argv[3], sys.argv[4], json.loads(sys.argv[5]))
-        elif len(sys.argv) == 5 and sys.argv[1] == "focus":
+        elif len(sys.argv) in (5, 6) and sys.argv[1] == "focus":
             focus(*sys.argv[2:])
         else:
             sys.exit(__doc__)

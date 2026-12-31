@@ -9,6 +9,17 @@ import opencode_live  # noqa: E402
 
 
 class Questions(unittest.TestCase):
+    def test_remote_session(self):
+        windows = [{"address": "0x1", "class": "zen", "title": "news"},
+                   {"address": "0x2", "class": "ai.opencode.desktop", "title": "OpenCode"},
+                   {"address": "0x3", "class": "ghostty", "title": "ssh homelab"}]
+        remote = agent_center.pick_remote
+        self.assertEqual(remote(windows, "claude", "eshos", "homelab")["address"], "0x3")
+        self.assertEqual(remote(windows[:2], "opencode", "eshos", "homelab")["address"], "0x2")
+        self.assertIsNone(remote(windows[:2], "claude", "eshos", "homelab"))
+        page = [{"address": "0x4", "class": "zen", "title": "eshos on homelab"}]
+        self.assertIsNone(remote(page, "claude", "eshos", "homelab"))
+
     def test_long_requests_cannot_be_allowed_unread(self):
         short = opencode_live.question([], [{"id": "p", "action": "shell", "resources": ["ls"]}])
         self.assertEqual([o["value"] for o in short["options"]], ["once", "reject"])
