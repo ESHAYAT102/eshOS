@@ -14,6 +14,15 @@ IslandPill {
 
   PillReveal { id: reveal; theme: pill.host.theme; shown: pill.shown }
 
+  DotBackdrop {
+    anchors.fill: parent
+    host: pill.host
+    ink: pill.host.theme.system.red
+    running: pill.shown && pill.recorder.recording
+    strength: 0.9
+    trailing: 38
+  }
+
   Rectangle {
     id: dot
     PillPart { progress: reveal.leadingIn }

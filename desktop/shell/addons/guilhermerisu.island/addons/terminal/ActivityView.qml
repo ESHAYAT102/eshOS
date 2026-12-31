@@ -86,30 +86,15 @@ Item {
         font.family: activity.theme.textFontFamily
         font.pixelSize: activity.theme.size.callout
       }
-      // How far along; a band sweeping across while nothing says.
-      Rectangle {
-        id: track
+      // How far along; light running through while nothing says.
+      DotField {
         width: parent.width
-        height: 6
-        radius: 3
+        height: 12
         visible: !activity.done
-        color: activity.theme.fill("raised")
-        clip: true
-        readonly property bool known: activity.terminal.progress >= 0
-        Rectangle {
-          id: fill
-          height: parent.height
-          radius: 3
-          color: badge.tint
-          width: track.known ? track.width * activity.terminal.progress : track.width * 0.25
-          x: track.known ? 0 : sweep.at * (track.width + width) - width
-          Behavior on width { enabled: track.known; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-        }
-        QtObject { id: sweep; property real at: 0 }
-        NumberAnimation {
-          target: sweep; property: "at"; from: 0; to: 1; duration: 1300
-          loops: Animation.Infinite; running: track.visible && !track.known
-        }
+        ink: badge.tint
+        value: activity.terminal.progress >= 0 ? activity.terminal.progress : -1
+        running: visible && !activity.failed
+        strength: 1
       }
     }
   }

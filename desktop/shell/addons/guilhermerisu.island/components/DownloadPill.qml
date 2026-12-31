@@ -13,7 +13,10 @@ IslandPill {
   readonly property var tracker: host.downloads
   // Package updates share this pill; file downloads take precedence.
   readonly property var packages: host.packages
-  readonly property bool packageMode: !tracker.active && tracker.finishedName === ""
+  readonly property bool files: tracker.localTransfer && !tracker.active && !done
+  readonly property bool sending: tracker.sending && !tracker.active && !files && !done
+  readonly property bool packageMode: !files && !sending && !tracker.active && tracker.finishedName === ""
+  readonly property real fraction: files ? tracker.fileProgress : tracker.active ? tracker.progress : -1
   readonly property bool downloading: host.downloadActive
   readonly property bool done: host.downloadDone
   readonly property color activityAccent: host.settings.colorfulLiveActivities ? pill.host.theme.system.green : host.theme.accent
@@ -25,7 +28,9 @@ IslandPill {
   // The finished file, or while downloading either side, opens it (or its
   // folder); a successful eshOS update opens the changelog.
   function clicked(mouse) {
-    if (done || mouse.x < 56 || mouse.x > width - 90) host.openDownloads()
+    if (files) Quickshell.execDetached(["nautilus"])
+    else if (sending) host.view = host.addons.root("tailscale") ? "taildrop" : "controls"
+    else if (done || mouse.x < 56 || mouse.x > width - 90) host.openDownloads()
     else host.view = "controls"
   }
 
@@ -47,6 +52,18 @@ IslandPill {
 
   // ---------- Downloading ----------
 
+  DotBackdrop {
+    anchors.fill: parent
+    host: pill.host
+    ink: pill.activityAccent
+    mode: pill.packageMode ? "fill" : pill.sending || pill.files ? "outgoing" : "incoming"
+    value: pill.fraction
+    running: pill.downloading
+    trailing: 40
+    opacity: pill.downloading ? 1 : 0
+    Behavior on opacity { MotionAnimation { theme: pill.host.theme; pace: "fade"; curve: "fade" } }
+  }
+
   Item {
     anchors.fill: parent
     opacity: pill.downloading ? 1 : 0
@@ -60,8 +77,8 @@ IslandPill {
       anchors.leftMargin: (pill.host.pillHeight - height) / 2
       anchors.verticalCenter: parent.verticalCenter
       width: 24; height: 24
-      readonly property bool measured: !pill.packageMode && pill.tracker.progress >= 0
-      property real sweep: measured ? Math.max(0.03, pill.tracker.progress) : 0.7
+      readonly property bool measured: pill.fraction >= 0
+      property real sweep: measured ? Math.max(0.03, pill.fraction) : 0.7
       Behavior on sweep { MotionAnimation { theme: pill.host.theme; pace: "expressive" } }
       onSweepChanged: progressArc.requestPaint()
       Rectangle {
@@ -111,7 +128,8 @@ IslandPill {
       }
       Text {
         anchors.centerIn: parent
-        text: pill.packageMode ? "󰏗" : "󰁅"
+        text: pill.files ? "󰉋" : pill.packageMode ? "󰏗" : "󰁅"
+        rotation: pill.sending ? 180 : 0
         color: pill.activityAccent
         font.family: pill.host.theme.fontFamily
         font.pixelSize: pill.host.theme.px(13)
@@ -135,7 +153,9 @@ IslandPill {
         font.features: { "tnum": 1 }
       }
       Text {
-        text: pill.packageMode ? pill.packages.status
+        text: pill.files ? (pill.fraction >= 0 ? Math.round(pill.fraction * 100) + "%"
+          : pill.tracker.fileJobs > 1 ? pill.tracker.fileJobs + " jobs" : "Files")
+          : pill.sending ? "Sending" : pill.packageMode ? pill.packages.status
           : pill.tracker.timeLeft >= 0 ? pill.formatTimeLeft(pill.tracker.timeLeft)
           : pill.tracker.awaitingSize || pill.tracker.bytes === 0 ? "0 sec"
           : pill.tracker.speed > 0 ? pill.formatBytes(pill.tracker.speed) + "/s"

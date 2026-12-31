@@ -412,6 +412,7 @@
   "trigger.recall": {"icon":"󰁯","label":"Restore Last Desktop","when":"eshos-desktop-recall enabled","action":"eshos-desktop-recall restore"},
   "trigger.agents": {"icon":"󰚩","label":"Agent Center","aliases":["agents","claude","codex","opencode","sessions"],"action":"eshos-shell guilhermerisu.island show agent-center"},
   "trigger.tailscale": {"icon":"󰌷","label":"Tailscale","aliases":["tailscale","tailnet","devices","vpn"],"action":"eshos-shell guilhermerisu.island show tailscale"},
+  "trigger.taildrop": {"icon":"󰒊","label":"Taildrop","aliases":["taildrop","send files","receive files","tailscale files"],"action":"eshos-shell guilhermerisu.island show taildrop"},
   "remove.ai.desktop.herdr": {"icon":"","label":"Herdr Desktop","when":"eshos-pkg-present herdr-app-bin","action":"eshos-launch-floating-terminal-with-presentation 'eshos-app remove herdr-app-bin'"},
   "urls.add": {"icon":"+","label":"Add shortcut","action":"eshos-launch-floating-terminal-with-presentation 'eshos-url-shortcut add'"},
   "urls.remove": {"icon":"-","label":"Remove shortcut","action":"eshos-launch-floating-terminal-with-presentation 'eshos-url-shortcut remove'"},

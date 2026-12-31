@@ -46,7 +46,8 @@ Item {
   readonly property bool restingFree: resting && !pilotStopPill && !recordingPill && (!addons.ongoing || updateResult)
   readonly property bool downloadDone: restingFree
     && (downloads.finishedName !== "" || packages.finishedTitle !== "")
-  readonly property bool downloadActive: restingFree && (downloads.active || packages.active) && !downloadDone
+  readonly property bool downloadActive: restingFree && (downloads.active || downloads.localTransfer
+    || downloads.sending || packages.active) && !downloadDone
   readonly property bool downloadPill: downloadDone || downloadActive
   readonly property bool mediaPill: restingFree && !downloadPill && nowPlaying.playing && settings.mediaPill
   // The live-activity pills' height, and the resting clock's.

@@ -1,13 +1,10 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell.Services.Pipewire
 
-// iOS-style "now playing" wave: bars that bounce to random heights while
-// `playing`, flanked by a small dot at each end. Shared by the media pill and
-// the player view. The bars ease toward their targets in ~60 steps a second
-// instead of a vsync-driven animation: Qt only redraws when something moves,
-// so this keeps a playing wave from repainting the island at the display's
-// full refresh rate (360 Hz here) for bars a few pixels tall.
-Row {
+// "Now playing" as columns of dots that move with what the speakers play.
+// Shared by the media pill and the player view. ~30 redraws a second.
+Canvas {
   id: wave
   property color color: "white"
   property bool playing: false
@@ -15,60 +12,69 @@ Row {
   property real barWidth: 3
   property real maxHeight: 18
 
-  spacing: barWidth
+  width: (bars * 2 - 1) * barWidth + barWidth
   height: maxHeight
+  implicitWidth: width
+  implicitHeight: height
+  Layout.preferredWidth: width
   Layout.preferredHeight: maxHeight
 
-  Repeater {
-    id: repeater
-    model: wave.bars + 2
-    delegate: Rectangle {
-      required property int index
-      readonly property bool dot: index === 0 || index === wave.bars + 1
-      property real level: 0.3
-      property real target: 0.3
-      width: wave.barWidth
-      height: dot ? wave.barWidth : wave.barWidth + (wave.maxHeight - wave.barWidth) * level
-      radius: width / 2
-      anchors.verticalCenter: parent.verticalCenter
-      color: wave.color
-      opacity: dot ? 0.8 : 1
-    }
-  }
-
-  property real lastTick: 0
-  property real retargetTime: 0
+  property var levels: []
+  property var targets: []
+  property real time: 0
   property bool settling: true
   onPlayingChanged: settling = true
-  // 30 Hz: the bars ease toward their targets by elapsed time, so this looks
-  // the same as every frame at half the redraws.
+  onColorChanged: requestPaint()
+  onAvailableChanged: requestPaint()
+
+  PwNodePeakMonitor {
+    id: meter
+    node: Pipewire.defaultAudioSink
+    enabled: wave.playing && wave.visible
+  }
+
   Timer {
     interval: 33
     repeat: true
     running: wave.visible && (wave.playing || wave.settling)
-    onRunningChanged: wave.lastTick = Date.now()
     onTriggered: {
-      var now = Date.now()
-      var elapsed = Math.min(64, Math.max(0, now - wave.lastTick))
-      wave.lastTick = now
-      wave.retargetTime += elapsed
-      var middle = (wave.bars + 1) / 2
-      var retarget = wave.retargetTime >= 180
-      if (retarget) wave.retargetTime %= 180
-      var response = 1 - Math.exp(-elapsed / 85)
-      var moving = false
-      for (var i = 1; i <= wave.bars; i++) {
-        var bar = repeater.itemAt(i)
-        if (!bar) continue
-        // The middle bars swing wider than the outer ones, like iOS's.
-        var reach = 1 - Math.abs(i - middle) / middle * 0.45
-        if (!wave.playing) bar.target = 0.12
-        else if (retarget) bar.target = (0.15 + Math.random() * 0.85) * reach
-        bar.level += (bar.target - bar.level) * response
-        if (Math.abs(bar.target - bar.level) < 0.002) bar.level = bar.target
-        else moving = true
+      wave.time += interval / 1000
+      var loud = wave.playing ? Math.sqrt(Math.max(0, Math.min(1, meter.peak))) : 0
+      var moving = false, next = []
+      for (var i = 0; i < wave.bars; i++) {
+        var old = wave.levels[i] || 0
+        // Each column takes its own share of the loudness; the middle ones more.
+        var middle = (wave.bars - 1) / 2
+        var reach = 1 - Math.abs(i - middle) / (middle + 1) * 0.45
+        var share = 0.55 + 0.45 * Math.sin(wave.time * (7 + i * 1.9) + i * 2.3)
+        var target = loud * reach * share
+        var level = old + (target - old) * (target > old ? 0.6 : 0.2)
+        if (level > 0.005) moving = true
+        next.push(level)
       }
+      wave.levels = next
       wave.settling = moving
+      wave.requestPaint()
+    }
+  }
+
+  onPaint: {
+    var c = getContext("2d")
+    c.reset()
+    c.fillStyle = color
+    var pitch = barWidth * 1.25, rows = Math.max(3, Math.floor(height / pitch))
+    if (rows % 2 === 0) rows -= 1
+    var mid = (rows - 1) / 2, y0 = height / 2 - mid * pitch
+    for (var i = 0; i < bars; i++) {
+      var reach = (levels[i] || 0) * mid
+      for (var j = 0; j < rows; j++) {
+        var away = Math.abs(j - mid)
+        var lit = Math.max(0, Math.min(1, reach - away + 1))
+        c.globalAlpha = 0.16 + 0.84 * lit
+        c.beginPath()
+        c.arc(barWidth / 2 + i * barWidth * 2, y0 + j * pitch, barWidth * (0.42 + 0.12 * lit), 0, Math.PI * 2)
+        c.fill()
+      }
     }
   }
 }

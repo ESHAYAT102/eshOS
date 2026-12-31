@@ -2,25 +2,36 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../../components"
+import "file:///usr/share/eshos/shell/plugins/panels/tailscale/Model.js" as Tailnet
 
 // Your tailnet: every device with its name, IP, system and whether it is
 // online. Enter or a click copies the device's IP, → copies its MagicDNS
 // name. Type to filter by name, IP or system. Refreshes while open.
 ListPicker {
   id: ts
-  placeholder: "Search devices · Ctrl+S send clipboard · Ctrl+G get"
-  emptyText: statusError !== "" ? statusError : (loaded ? "No devices match" : "Asking Tailscale…")
+  property bool taildrop: false
+  property bool sharing: false
+  placeholder: taildrop ? "Taildrop · Search your devices" : "Search devices · Ctrl+S send clipboard · Ctrl+G get"
+  emptyText: statusError !== "" ? statusError : !loaded ? "Asking Tailscale…"
+    : taildrop && !sharing ? "File sharing is off on this tailnet"
+    : taildrop && !query ? "No eligible devices online" : "No devices match"
   rowHeight: 52
   visibleRows: 7
   items: rows
-  onChosen: function(entry) { copy(entry, false) }
+  onChosen: function(entry) { if (taildrop) sendFiles(entry); else copy(entry, false) }
   onKeyFilter: function(event) {
+    if (taildrop) return
     if (event.modifiers === Qt.ControlModifier && selected && (event.key === Qt.Key_S || event.key === Qt.Key_G)) {
       event.accepted = true
       transfer(selected, event.key === Qt.Key_S ? "send" : "fetch")
       return
     }
     if (event.key === Qt.Key_Right && query === "" && selected) { copy(selected, true); event.accepted = true }
+  }
+  function sendFiles(entry) {
+    if (!entry || !entry.canSend) return
+    Quickshell.execDetached(["eshos-tailscale-send", entry.ip])
+    host.view = "rest"
   }
   onActiveChanged: { if (active) refresh() }
 
@@ -57,12 +68,14 @@ ListPicker {
       devices = []; loaded = true; return
     }
     statusError = ""
+    sharing = Tailnet.hasFileSharing(data.Self)
     var list = []
     function add(p, self) {
       var ips = p.TailscaleIPs || []
       var v4 = ips.filter(function(a) { return a.indexOf(":") < 0 })[0] || ips[0] || ""
       var dns = String(p.DNSName || "").replace(/\.$/, "")
       list.push({ name: String(p.HostName || dns), dns: dns, ip: v4, ips: ips, os: String(p.OS || ""),
+        canSend: !self && !!v4 && !!p.Online && ts.sharing && Tailnet.isTaildropTarget(p, data.Self.UserID),
         online: !!p.Online || self, self: self, exit: !!p.ExitNode, seen: ago(p.LastSeen) })
     }
     if (data.Self) add(data.Self, true)
@@ -80,11 +93,12 @@ ListPicker {
   readonly property var rows: {
     var q = query.trim().toLowerCase()
     return devices.filter(function(d) {
+      if (ts.taildrop && !d.canSend) return false
       return !q || (d.name + " " + d.dns + " " + d.ip + " " + d.os).toLowerCase().indexOf(q) >= 0
     }).map(function(d) {
       var detail = d.ip + "  ·  " + d.os + (d.self ? "  ·  this device" : d.online ? "" : (d.seen ? "  ·  seen " + d.seen : "  ·  offline"))
       if (d.exit) detail += "  ·  exit node"
-      return { key: d.dns || d.name, label: d.name, detail: detail, online: d.online, ip: d.ip, dns: d.dns, self: d.self }
+      return { key: d.dns || d.name, label: d.name, detail: detail, online: d.online, ip: d.ip, dns: d.dns, self: d.self, canSend: d.canSend }
     })
   }
 
@@ -120,6 +134,22 @@ ListPicker {
       id: tsRow
       property var entry: ({})
       property bool selected: false
+      function clickAt(x, y) {
+        if (!send.visible || x < send.x) return false
+        ts.sendFiles(entry)
+        return true
+      }
+      Text {
+        id: send
+        visible: !!tsRow.entry.canSend
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        text: "Send files…"
+        color: tsRow.selected ? ts.host.theme.text : ts.host.theme.secondary
+        font.family: ts.host.theme.textFontFamily
+        font.pixelSize: ts.host.theme.size.callout
+        font.weight: Font.Medium
+      }
       Rectangle {
         id: dot
         anchors.left: parent.left
@@ -133,6 +163,7 @@ ListPicker {
         anchors.left: dot.right
         anchors.leftMargin: 14
         anchors.right: parent.right
+        anchors.rightMargin: send.visible ? send.width + 12 : 0
         anchors.verticalCenter: parent.verticalCenter
         spacing: 2
         Text {

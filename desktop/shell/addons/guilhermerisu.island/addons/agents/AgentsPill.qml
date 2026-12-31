@@ -10,7 +10,7 @@ Item {
   required property var agents
   readonly property var host: agents.host
   readonly property var theme: host.theme
-  readonly property color ink: agents.ink
+  readonly property color ink: codex ? "#92c5ff" : opencode ? "#ffffff" : "#d97757"
   readonly property color doneInk: pill.theme.system.green
   readonly property string phase: agents.live ? agents.live.state : ""
   readonly property bool done: phase === "done"
@@ -28,6 +28,26 @@ Item {
   HoverHandler {
     enabled: pill.agents.pillShown
     onHoveredChanged: pill.agents.hovered = hovered
+  }
+
+  // The work going on, behind everything else. It keeps the size the pill
+  // settles at and stretches with the island, so it's there all through the
+  // island's animations instead of being redrawn at every step of them.
+  property Item island: null
+  property real settledWidth: 275
+  Component.onCompleted: {
+    var p = parent
+    while (p && p.targetHeight === undefined) p = p.parent
+    island = p
+  }
+  onWidthChanged: if (agents.pillShown && island && Math.abs(island.width - island.targetWidth) < 0.5) settledWidth = width
+  AgentDots {
+    width: pill.settledWidth
+    height: pill.host.pillHeight
+    transform: Scale { xScale: pill.width / pill.settledWidth; yScale: pill.height / Math.max(1, pill.host.pillHeight) }
+    ink: pill.ink
+    running: pill.agents.pillShown && !pill.done
+    moving: pill.phase !== "asking"
   }
 
   // Clawd, walking while it takes a step, thinking between them, and
@@ -93,7 +113,7 @@ Item {
         id: restTime
         anchors.right: parent.right
         text: pill.agents.timeText(pill.agents.turnTime)
-        color: pill.ink
+        color: "#ffffff"
         font.family: pill.theme.textFontFamily
         font.pixelSize: pill.theme.size.body
         font.weight: Font.DemiBold

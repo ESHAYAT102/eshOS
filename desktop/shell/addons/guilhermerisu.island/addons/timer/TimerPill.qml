@@ -18,6 +18,18 @@ Item {
 
   PillReveal { id: reveal; theme: pill.host.theme; shown: pill.timer.pillShown }
 
+  // The field drains as the time runs out.
+  DotBackdrop {
+    anchors.fill: parent
+    host: pill.host
+    ink: pill.ink
+    mode: "countdown"
+    value: pill.timer.progress
+    running: pill.timer.pillShown && pill.timer.phase === "running"
+    strength: 0.95
+    trailing: 34
+  }
+
   TimerRing {
     opacity: reveal.leadingIn
     PillPart { progress: reveal.leadingIn }

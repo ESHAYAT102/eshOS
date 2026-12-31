@@ -35,7 +35,7 @@ IslandPill {
     PillPart { progress: reveal.leadingIn }
   }
 
-  Rectangle {
+  DotField {
     id: track
     visible: osd.host.osdProgress
     anchors.left: glyph.right
@@ -43,17 +43,13 @@ IslandPill {
     anchors.right: reading.left
     anchors.rightMargin: 14
     anchors.verticalCenter: parent.verticalCenter
-    height: 5
-    radius: height / 2
-    color: Qt.tint("#2a2a2a", osd.host.theme.accentFill("soft"))
+    height: 14
+    mode: "level"
+    running: false
+    value: osd.shownLevel
+    ink: osd.host.theme.accent
     opacity: reveal.middleIn
     PillPart { progress: reveal.middleIn; scaleFrom: 0.94 }
-    Rectangle {
-      width: parent.width * osd.shownLevel
-      height: parent.height
-      radius: height / 2
-      color: osd.host.theme.accent
-    }
   }
 
   Text {

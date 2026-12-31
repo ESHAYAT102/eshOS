@@ -35,6 +35,16 @@ IslandPill {
 
   PillReveal { id: reveal; theme: pill.host.theme; shown: pill.shown }
 
+  DotBackdrop {
+    anchors.fill: parent
+    host: pill.host
+    visible: pill.activity.kind === "charging"
+    running: pill.shown && visible
+    mode: "incoming"
+    ink: pill.connectedColor
+    strength: 0.8
+  }
+
   // Leading: the battery, or the device's symbol, settling gently into place.
   Item {
     id: leading

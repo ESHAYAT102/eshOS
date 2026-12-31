@@ -90,6 +90,8 @@ arch-chroot "$root" env OPENCODE_CONFIG_DIR=/etc/skel/.config/opencode bash -c '
     curl -fsSL "https://get.eshayat.com/$plugin/scripts/install.sh" | sh
   done'
 
+arch-chroot "$root" sh -c 'gcc -O2 -shared -fPIC -x c - -o /usr/lib/nautilus/extensions-4/libeshos-progress.so $(pkg-config --cflags --libs gobject-2.0)' \
+  <"$desktop/default/nautilus/eshos-progress.c"
 # Open GTK apps take a new theme's colors through this GIO module.
 arch-chroot "$root" sh -c 'gcc -O2 -shared -fPIC -x c - -o /usr/lib/gio/modules/libeshos-gtk-reload.so $(pkg-config --cflags --libs gio-2.0)' \
   <"$here/gtk-reload/eshos-gtk-reload.c"

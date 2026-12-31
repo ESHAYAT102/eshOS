@@ -2,7 +2,7 @@ import QtQuick
 import "../../components"
 
 // The timer view. Unset, play and cancel buttons, and after a "Timer"
-// label, as the countdown has, how long it's set to ("15 min", each time it
+// label, as the countdown has, how long it's set to ("5 min", each time it
 // opens), turned a minute at a time like one of iOS's picker wheels:
 // scrolled, dragged up or down, or with ↑/↓, the new length rolling in as on
 // a drum. Play or Enter starts it and folds the island back to its pill;
@@ -17,7 +17,7 @@ Item {
   property bool inZone: false
   readonly property var host: timer.host
   readonly property bool picking: timer.phase === "idle"
-  readonly property int defaultMinutes: 15
+  readonly property int defaultMinutes: 5
   readonly property int maxMinutes: 24 * 60 - 1
   property int minutes: defaultMinutes
 
@@ -35,18 +35,17 @@ Item {
   Keys.onSpacePressed: if (timer.phase === "running" || timer.phase === "paused") timer.togglePause()
   Keys.onReturnPressed: if (picking) start()
   Keys.onEnterPressed: if (picking) start()
-  Keys.onUpPressed: if (picking) turn(-1)
-  Keys.onDownPressed: if (picking) turn(1)
+  Keys.onUpPressed: if (picking) turn(1)
+  Keys.onDownPressed: if (picking) turn(-1)
 
-  // Down (or a scroll down) is a minute more, the next one rolling up from
-  // below, as on a wheel.
+  // Larger numbers enter from above, smaller ones from below.
   property string leaving: ""
   property int direction: 1
   function turn(by) {
     var next = Math.max(1, Math.min(maxMinutes, minutes + by))
     if (next === minutes) return
     leaving = timer.durationText(minutes * 60000)
-    direction = by > 0 ? 1 : -1
+    direction = by > 0 ? -1 : 1
     minutes = next
     roller.restart()
   }
@@ -210,17 +209,17 @@ Item {
       property real held: 0
       property real lastY: 0
       onWheel: function(wheel) {
-        held -= wheel.angleDelta.y
+        held += wheel.angleDelta.y
         while (held >= 120) { view.turn(1); held -= 120 }
         while (held <= -120) { view.turn(-1); held += 120 }
       }
       onPressed: function(mouse) { lastY = mouse.y }
       onPositionChanged: function(mouse) {
         if (!pressed) return
-        var rows = Math.trunc((lastY - mouse.y) / 18)
+        var rows = Math.trunc((mouse.y - lastY) / 18)
         if (rows === 0) return
         view.turn(rows)
-        lastY -= rows * 18
+        lastY += rows * 18
       }
     }
   }

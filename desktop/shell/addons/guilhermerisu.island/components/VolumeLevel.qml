@@ -30,22 +30,18 @@ Item {
     font.pixelSize: volume.theme.px(21)
   }
 
-  Rectangle {
+  DotField {
     id: track
     anchors.left: speaker.right
     anchors.leftMargin: 12
     anchors.right: percentage.left
     anchors.rightMargin: 14
     anchors.verticalCenter: parent.verticalCenter
-    height: 5
-    radius: height / 2
-    color: Qt.tint("#2a2a2a", volume.theme.accentFill("soft"))
-    Rectangle {
-      width: parent.width * volume.shownLevel
-      height: parent.height
-      radius: height / 2
-      color: volume.theme.accent
-    }
+    height: 14
+    mode: "level"
+    running: false
+    value: volume.shownLevel
+    ink: volume.theme.accent
   }
 
   RollingText {

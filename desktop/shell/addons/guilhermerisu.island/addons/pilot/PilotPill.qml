@@ -27,6 +27,21 @@ Item {
     onHoveredChanged: pill.pilot.hovered = hovered
   }
 
+  // The voice while listening, light flowing through while it works.
+  DotBackdrop {
+    anchors.fill: parent
+    host: pill.host
+    rowHeight: pill.pilot.restHeight
+    clock: false
+    ink: pill.theme.accent
+    mode: pill.compact ? "wave" : "fill"
+    level: pill.pilot.voiceState === "listening" ? pill.pilot.level : 0
+    running: pill.shown && (pill.compact || pill.working)
+    strength: pill.compact ? 0.4 : 0.3
+    opacity: pill.compact || pill.working ? 1 : 0
+    Behavior on opacity { MotionAnimation { theme: pill.theme; pace: "fade"; curve: "fade" } }
+  }
+
   PilotSink {
     pilot: pill.pilot
     wanted: pill.pilot.receiving && !pill.pilot.open

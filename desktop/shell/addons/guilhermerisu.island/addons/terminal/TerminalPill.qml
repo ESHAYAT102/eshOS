@@ -23,6 +23,16 @@ Item {
   visible: opacity > 0.01
   Behavior on opacity { MotionAnimation { theme: pill.theme; pace: "fade"; curve: "fade" } }
 
+  DotBackdrop {
+    anchors.fill: parent
+    host: pill.terminal.host
+    ink: pill.theme.accent
+    value: pill.terminal.finished ? 1 : pill.terminal.progress >= 0 ? pill.terminal.progress : -1
+    running: pill.terminal.pillShown
+    strength: 0.95
+    trailing: 40
+  }
+
   ActivityRing {
     anchors.left: parent.left
     anchors.leftMargin: (pill.terminal.host.pillHeight - height) / 2

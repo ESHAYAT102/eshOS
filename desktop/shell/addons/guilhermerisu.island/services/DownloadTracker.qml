@@ -13,6 +13,36 @@ import Quickshell.Io
 Item {
   id: tracker
   property bool enabled: true
+  property int fileJobs: 0
+  property real fileProgress: -1
+  readonly property bool localTransfer: enabled && fileJobs > 0
+  FileView {
+    path: Quickshell.env("XDG_RUNTIME_DIR") + "/eshos-files.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      var state
+      try { state = JSON.parse(text()) } catch (e) { return }
+      if (Math.abs(Date.now() - state.at) > 3000) return
+      tracker.fileProgress = state.percent / 100
+      tracker.fileJobs = state.jobs
+      if (state.jobs) expiry.restart()
+      else expiry.stop()
+    }
+  }
+  Timer {
+    id: expiry
+    interval: 3000
+    onTriggered: tracker.fileJobs = 0
+  }
+  readonly property bool sending: enabled && sends.count > 0
+  FolderListModel {
+    id: sends
+    folder: "file://" + Quickshell.env("XDG_RUNTIME_DIR")
+    nameFilters: ["eshos-sending.*"]
+    showDirs: false
+  }
   property string folder: Quickshell.env("HOME") + "/Downloads"
 
   // [{ name, part, bytes, speed, total }] for each download in progress
