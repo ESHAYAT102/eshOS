@@ -54,12 +54,36 @@ o.bind("SUPER + SHIFT + RIGHT", "Swap window to the right", hl.dsp.window.swap({
 o.bind("SUPER + SHIFT + UP", "Swap window up", hl.dsp.window.swap({ direction = "u" }))
 o.bind("SUPER + SHIFT + DOWN", "Swap window down", hl.dsp.window.swap({ direction = "d" }))
 
--- Going backwards lowers the window it leaves instead of raising the one it lands on: bring_to_top
--- moves the active window to the end of the same list cycle_next walks, so a raise here ping-pongs.
-o.bind("ALT + SHIFT + TAB", "Reveal active window on top", hl.dsp.window.alter_zorder({ mode = "bottom" }))
-o.bind("ALT + TAB", "Focus on next window", hl.dsp.window.cycle_next())
-o.bind("ALT + SHIFT + TAB", "Focus on previous window", hl.dsp.window.cycle_next({ next = false }))
-o.bind("ALT + TAB", "Reveal active window on top", hl.dsp.window.bring_to_top())
+-- Raising a floating window changes stacking order. Cycle by stable ID so
+-- raising, focusing and reversing direction never reshuffle the candidates.
+local function cycle_window(step)
+  local ws = hl.get_active_special_workspace() or hl.get_active_workspace()
+  if not ws then return end
+  local windows = {}
+  for _, w in ipairs(hl.get_windows()) do
+    if w.mapped and not w.hidden and not w.pinned and w.accepts_input
+      and w.workspace and w.workspace.name == ws.name then
+      windows[#windows + 1] = w
+    end
+  end
+  if #windows == 0 then return end
+  table.sort(windows, function(a, b) return a.stable_id < b.stable_id end)
+  local active = hl.get_active_window()
+  local index = step > 0 and 0 or 1
+  for i, w in ipairs(windows) do
+    if active and w.address == active.address then index = i; break end
+  end
+  local target = windows[(index - 1 + step) % #windows + 1]
+  if active and target.address == active.address then return end
+  hl.dispatch(hl.dsp.focus({ window = "address:" .. target.address }))
+  local focused = hl.get_active_window()
+  if target.floating and focused and focused.address == target.address then
+    hl.dispatch(hl.dsp.window.bring_to_top())
+  end
+end
+
+o.bind("ALT + TAB", "Focus on next window", function() cycle_window(1) end)
+o.bind("ALT + SHIFT + TAB", "Focus on previous window", function() cycle_window(-1) end)
 
 o.bind("CTRL + ALT + TAB", "Focus on next monitor", hl.dsp.focus({ monitor = "+1" }))
 o.bind("CTRL + ALT + SHIFT + TAB", "Focus on previous monitor", hl.dsp.focus({ monitor = "-1" }))
