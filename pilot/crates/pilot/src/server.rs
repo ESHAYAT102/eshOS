@@ -35,7 +35,7 @@ pub fn run() -> Result<(), String> {
 
 /// An older "auto" or "whisper" becomes whichever dictation is installed.
 fn migrate_dictation() {
-    let old = pilot_config::saved("dictation").is_some_and(|v| !pilot_config::DICTATION.contains(&v.as_str()));
+    let old = pilot_config::saved("dictation").is_some_and(|v| v != "voxtype" && !pilot_config::DICTATION.contains(&v.as_str()));
     if old
         && let Some(source) = pilot_voice::pick("").filter(|s| s.installed)
         && let Err(why) = pilot_config::set("dictation", &source.id)

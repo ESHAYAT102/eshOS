@@ -279,7 +279,7 @@ fn list(what: &str) -> Result<String, String> {
                 .collect();
             if all.is_empty() {
                 // A row that changes nothing, to say why there is no choice.
-                return Ok("Neither VoxType nor Wispr Flow is installed\tnone\t".into());
+                return Ok("Neither Hex nor Wispr Flow is installed\tnone\t".into());
             }
             rows(all, &pilot_voice::pick(&config.dictation).map_or(String::new(), |s| s.id))
         }

@@ -32,13 +32,13 @@ fn lab() {
 }
 #[test]
 #[ignore]
-fn voxtype() {
+fn hex() {
     lab();
     assert_eq!(run("pactl",&["get-default-source"]).trim(),"virtualmic");
     let sources = run("pactl",&["list","short","sources"]);
     assert!(sources.lines().all(|s| s.contains("virtualmic") || s.contains("labmic.monitor")));
     pilot(&["set","mic","virtualmic"]);
-    pilot(&["set","dictation","voxtype"]);
+    pilot(&["set","dictation","hex"]);
     pilot(&["set","voice","on"]);
     pilot(&["set","continuous","on"]);
     pilot(&["set","auto_submit","on"]);
@@ -220,7 +220,7 @@ fn typed_followups() {
     lab();
     pilot(&["set","voice","on"]);
     pilot(&["set","continuous","on"]);
-    pilot(&["set","dictation","voxtype"]);
+    pilot(&["set","dictation","hex"]);
     pilot(&["set","mic","virtualmic"]);
     pilot(&["set","confirm","always"]);
     pilot(&["trigger"]);

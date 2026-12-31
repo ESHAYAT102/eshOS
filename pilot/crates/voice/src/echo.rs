@@ -4,7 +4,7 @@
 //!
 //! It runs as a `pipewire` process of its own for as long as Pilot listens. It
 //! reads the speakers' monitor, so no program's sound is rerouted. Its clean
-//! microphone is the default one for that time, which is how VoxType and Wispr
+//! microphone is the default one for that time, which is how Hex and Wispr
 //! Flow get it too. If Pilot dies the process dies with it, the node goes and
 //! PipeWire falls back to the real microphone; `recover` tidies the choice.
 use crate::Msg;
@@ -155,7 +155,7 @@ impl Drop for Echo {
 
 /// Puts the chosen microphone back after a run that did not end cleanly.
 pub fn recover(runtime: &Path) {
-    crate::voxtype::recover();
+    crate::hex::recover();
     let saved = saved(runtime);
     // Left mid-session: Wispr Flow was never told to stop, and goes on recording.
     if saved.exists() {

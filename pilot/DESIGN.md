@@ -29,7 +29,7 @@ Rules for all of it:
 | `desktop` | Reads the desktop as text and works its elements: AT-SPI, Hyprland, screenshots. Types: `crates/desktop/src/lib.rs` |
 | `act` | The command grammar, the safety gate, virtual keyboard and pointer, opening apps |
 | `providers` | Warm, streaming processes of the signed-in agent CLIs |
-| `voice` | Dictation: VoxType (with its engine and model), Wispr Flow; microphone level and end-of-speech |
+| `voice` | Dictation: Hex (with its engine and model), Wispr Flow; microphone level and end-of-speech |
 | `connect` | Registers the MCP server with the agents; shortcuts |
 | `pilot` | The binary: daemon, socket, planner loop, instant commands, MCP, CLI, benchmarks |
 
@@ -129,8 +129,8 @@ best on latency and success over real tasks.
 
 ```rust
 pub struct Source { pub id: String, pub name: String, pub installed: bool, pub running: bool, pub detail: String }
-pub fn detect() -> Vec<Source>;                 // voxtype, wispr
-pub fn pick(wanted: &str) -> Option<Source>;    // "voxtype", "wispr", or whichever is installed
+pub fn detect() -> Vec<Source>;                 // hex, wispr
+pub fn pick(wanted: &str) -> Option<Source>;    // "hex", "wispr", or whichever is installed
 pub fn mics() -> Vec<(String, String)>;         // name, description
 pub struct Options { pub source: String, pub mic: String, pub silence_ms: u64, pub auto_stop: bool }
 pub struct Capture;                             // Send
@@ -152,7 +152,7 @@ pub enum Event {
 }
 ```
 
-`dictation` is `voxtype` or `wispr`. VoxType reads with whatever engine and
+`dictation` is `hex` or `wispr`. Hex reads with whatever engine and
 model it is set to. A setting from before, `auto` or `whisper`, is moved at
 start to whichever of the two is installed.
 
@@ -161,7 +161,7 @@ start to whichever of the two is installed.
 A laptop's speakers play into its own microphone, so a video would be heard as
 the person. While a session listens, `voice/src/echo.rs` runs PipeWire's WebRTC
 echo canceller as a child `pipewire` process, with the speakers' monitor as the
-reference, and makes its clean microphone the default one, so VoxType and Wispr
+reference, and makes its clean microphone the default one, so Hex and Wispr
 Flow record it too. Playback is not rerouted. It is skipped for headphones, and
 `echo_cancel = off` turns it off. If the daemon dies the child dies with it, and
 the next start puts the chosen microphone back and stops Wispr Flow.
@@ -170,13 +170,11 @@ The canceller can leave bits of loud media that pass for a voice. In a
 conversation a turn therefore only ends if the raw microphone also heard someone
 over what the speakers were playing (`near.rs`); otherwise it goes on listening.
 
-Nothing playing is paused, muted or turned down. VoxType is for that reason never
-asked to record, since its recording pauses media players: Pilot records and has
-`voxtype transcribe` read the file.
+Nothing playing is paused, muted or turned down. Pilot records privately and
+uses `hex transcribe --json` without pasting or adding to Hex history.
 
 It cannot undo everything: media about as loud as the person, at the microphone,
-garbles their words. Wispr Flow copes far better with what is left than VoxType's
-local model. It only removes what this computer plays, not a television or other
+garbles their words. It only removes what this computer plays, not a television or other
 people.
 
 ## `connect`
@@ -197,7 +195,7 @@ pub fn key_conflict(keys: &str) -> Option<String>;         // what else uses the
 island sends `{"op":"watch"}` and from then on gets a `state` line at every change:
 
 ```json
-{"type":"state","phase":"idle","by":"","listening":false,"voice":"VoxType","voice_state":"off",
+{"type":"state","phase":"idle","by":"","listening":false,"voice":"Hex","voice_state":"off",
  "transcript":"","request":"","step":"","steps":0,"answer":"","error":"","elapsed_ms":0,
  "confirm":null,"target":null,"provider":"Codex","model":"GPT-6 Luna",
  "shortcuts":["Super + .","AI key"],"stop":"Super + Shift + .","recording_keys":false}
@@ -282,7 +280,7 @@ notification reports it.
 
 ## While you speak, and on the screen
 
-- With VoxType, finished `open`, `focus` and `workspace` steps run while the
+- With Hex, finished `open`, `focus` and `workspace` steps run while the
   rest is still being said (`instant::early`). Wispr Flow gives no words until
   the end.
 - Pilot draws its own cursor gliding to each target (`cursor_speed`); it waits

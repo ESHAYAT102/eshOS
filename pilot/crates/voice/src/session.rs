@@ -1,7 +1,7 @@
 //! One capture, from the key press to the words.
 use crate::mic::Mic;
 use crate::speech::{Detector, RATE};
-use crate::voxtype::{LocalPreview, Transcription};
+use crate::hex::Transcription;
 use crate::wispr::{self, Dictation};
 use crate::{Event, Msg, Options, Out};
 use std::sync::Mutex;
@@ -30,11 +30,11 @@ const WISPR_IDLE: Duration = Duration::from_secs(240);
 const DEAF: Duration = Duration::from_secs(2);
 
 /// Only one capture at a time: a new one waits until the last has let go of the
-/// microphone and of VoxType or Wispr Flow.
+/// microphone and of Hex or Wispr Flow.
 static TURN: Mutex<()> = Mutex::new(());
 
 enum Engine {
-    Voxtype,
+    Hex,
     Wispr(Dictation),
 }
 
@@ -88,12 +88,12 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
         return Ok(None);
     }
     let mic = Mic::open(&opts.mic, to.clone())?;
-    let local = if source == "voxtype" { LocalPreview::detect() } else { None };
+    let local = source == "hex";
     if out.cancelled() {
         return Ok(None);
     }
     let mut engine = match source {
-        "voxtype" => Engine::Voxtype,
+        "hex" => Engine::Hex,
         "wispr" => Engine::Wispr(Dictation::start()?),
         _ => return Err(format!("Pilot cannot listen with {source}")),
     };
@@ -205,7 +205,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
         if !listening {
             let ready = !sound.is_empty()
                 && match &mut engine {
-                    Engine::Voxtype => true,
+                    Engine::Hex => true,
                     Engine::Wispr(_) => wispr::dictating() == Some(true),
                 };
             if ready {
@@ -228,8 +228,8 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
         if looked.elapsed() > Duration::from_millis(300) {
             looked = Instant::now();
             match &mut engine {
-                // They are dictating with VoxType's own key: those words are not for Pilot.
-                Engine::Voxtype if crate::voxtype::state() == "recording" => return Ok(Some(Event::Nothing)),
+                // They are dictating with Hex's own key: those words are not for Pilot.
+                Engine::Hex if !opts.mic.starts_with("file:") && crate::hex::recording() => return Ok(Some(Event::Nothing)),
                 // Never say it listens when nothing answers.
                 Engine::Wispr(_) if wispr::dictating().is_none() => return Err("Wispr Flow stopped answering".into()),
                 Engine::Wispr(_) if continuous && wispr::dictating() != Some(true) => return Ok(Some(Event::Nothing)),
@@ -305,7 +305,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
             }
             // The last sounds may be unvoiced or too soft for the detector.
             // Only the final pass gets every captured sample, including the tail.
-            if continuous && local.is_some() && !by_hand && samples < LONGEST {
+            if continuous && local && !by_hand && samples < LONGEST {
                 // The same sound has been read, or is being read: not twice.
                 let last = detector.last_speech();
                 if whole_words == Some(last) {
@@ -318,7 +318,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
                 }
                 final_pass += 1;
                 out.send(Event::Transcribing);
-                let decoder = Transcription::start(final_pass, &sound[from..], to.clone(), None);
+                let decoder = Transcription::start(final_pass, &sound[from..], to.clone());
                 reading = Some((decoder, detector.last_speech(), final_pass));
                 continue;
             }
@@ -327,11 +327,11 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
             out.send(Event::Transcribing);
             let pass = final_pass + 1;
             let start = if continuous { from } else { 0 };
-            let _reading = Transcription::start(pass, &sound[start..], to, None);
+            let _reading = Transcription::start(pass, &sound[start..], to);
             return finish_reading(inbox, pass);
         }
 
-        let Some(local) = &local else { continue };
+        if !local { continue; }
         let last_speech = detector.last_speech();
         if pause_words != Some(last_speech) {
             pause_words = None;
@@ -360,7 +360,7 @@ fn run(source: &str, opts: &Options, continuous: bool, guard: bool, to: Sender<M
             previewed_speech = last_speech;
             preview = Some(Preview {
                 launched: Instant::now(),
-                _reading: Transcription::start(previews, &sound[from..], to.clone(), Some(local)),
+                _reading: Transcription::start(previews, &sound[from..], to.clone()),
                 last_speech,
                 in_pause: quiet >= PREVIEW_PAUSE_MS,
                 whole: paused,
@@ -422,7 +422,7 @@ fn collect(mut engine: Engine, mic: Mic, inbox: &Receiver<Msg>, out: &Out, ended
     if !ended {
         match &mut engine {
             Engine::Wispr(d) => d.stop()?,
-            Engine::Voxtype => {}
+            Engine::Hex => {}
         }
     }
     let stopped = Instant::now();
@@ -453,7 +453,7 @@ fn collect(mut engine: Engine, mic: Mic, inbox: &Receiver<Msg>, out: &Out, ended
                     return Err("Wispr Flow did not hand over the words".into());
                 }
             }
-            Engine::Voxtype => return Ok(None),
+            Engine::Hex => return Ok(None),
         }
     }
 }

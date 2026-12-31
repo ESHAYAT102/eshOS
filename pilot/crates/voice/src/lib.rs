@@ -1,5 +1,5 @@
 //! Dictation for Pilot: see DESIGN.md. One microphone reader measures the level
-//! and finds the end of speech for every source; VoxType or Wispr Flow turns the
+//! and finds the end of speech for every source; Hex or Wispr Flow turns the
 //! speech into words.
 mod hud;
 mod echo;
@@ -9,7 +9,7 @@ mod playback;
 mod session;
 mod speech;
 mod text;
-mod voxtype;
+mod hex;
 mod wispr;
 
 use std::path::PathBuf;
@@ -38,16 +38,16 @@ pub fn audio_playing() -> bool {
     !playback::quiet()
 }
 
-/// Everything Pilot can listen with, VoxType first: it stays on this computer.
+/// Everything Pilot can listen with, Hex first: it stays on this computer.
 pub fn detect() -> Vec<Source> {
-    vec![voxtype::detect(), wispr::detect()]
+    vec![hex::detect(), wispr::detect()]
 }
 
-/// The chosen one. With nothing chosen, VoxType where it is installed, else Wispr
+/// The chosen one. With nothing chosen, Hex where it is installed, else Wispr
 /// Flow; none when neither is here.
 pub fn pick(wanted: &str) -> Option<Source> {
     match wanted {
-        "voxtype" => Some(voxtype::detect()),
+        "hex" => Some(hex::detect()),
         "wispr" => Some(wispr::detect()),
         _ => choose(detect()),
     }
@@ -59,7 +59,7 @@ fn choose(all: Vec<Source>) -> Option<Source> {
 
 #[derive(Debug, Clone)]
 pub struct Options {
-    /// "voxtype" or "wispr"; anything else takes whichever is here.
+    /// "hex" or "wispr"; anything else takes whichever is here.
     pub source: String,
     /// A PipeWire source's name; empty is the default one. `file:/a.wav` plays a
     /// 16 kHz mono recording instead, for tests. Wispr Flow records with
@@ -78,7 +78,7 @@ pub enum Event {
     Speaking,
     /// 0..1, about 20 a second.
     Level(f32),
-    /// Provisional words from the local VoxType model, while still listening.
+    /// Provisional words from the local Hex model, while still listening.
     Partial(String),
     /// Probably the whole request: start thinking, do not act yet.
     Likely(String),
@@ -170,13 +170,13 @@ impl Capture {
 }
 
 #[test]
-#[ignore = "requires local VoxType with a decoder slower than the gap after endpoint"]
-fn voxtype_keeps_listening_during_final_decode() {
+#[ignore = "requires local Hex with a decoder slower than the gap after endpoint"]
+fn hex_keeps_listening_during_final_decode() {
     let clip = mic::wav(include_bytes!("../tests/close.wav")).unwrap();
     let sound = [vec![0; 3200], clip.clone(), vec![0; 11680], clip].concat();
     let file = std::env::temp_dir().join(format!("pilot-continue-{}.wav", std::process::id()));
-    std::fs::write(&file, voxtype::wav(&sound)).unwrap();
-    let opts = Options { source: "voxtype".into(), mic: format!("file:{}", file.display()), silence_ms: 650, auto_stop: true };
+    std::fs::write(&file, hex::wav(&sound)).unwrap();
+    let opts = Options { source: "hex".into(), mic: format!("file:{}", file.display()), silence_ms: 650, auto_stop: true };
     let (_capture, events) = Capture::begin(opts, true, false).unwrap();
     let seen: Vec<_> = events.filter(|e| !matches!(e, Event::Level(_))).collect();
     std::fs::remove_file(file).unwrap();
@@ -266,8 +266,8 @@ mod tests {
     #[test]
     fn auto_takes_what_runs_before_what_is_installed() {
         let id = |all| choose(all).map(|s| s.id);
-        assert_eq!(id(vec![source("wispr", true, false), source("voxtype", true, true)]).unwrap(), "voxtype");
-        assert_eq!(id(vec![source("wispr", false, false), source("voxtype", true, false)]).unwrap(), "voxtype");
+        assert_eq!(id(vec![source("wispr", true, false), source("hex", true, true)]).unwrap(), "hex");
+        assert_eq!(id(vec![source("wispr", false, false), source("hex", true, false)]).unwrap(), "hex");
         assert_eq!(id(vec![source("wispr", false, false)]), None);
     }
 
@@ -294,7 +294,7 @@ mod tests {
     fn continuous_rejects_finite_clips_and_output_monitors() {
         for follow_up in [false, true] {
             for mic in ["file:/recording.wav", "speaker.monitor"] {
-                let opts = Options { source: "voxtype".into(), mic: mic.into(), silence_ms: 900, auto_stop: true };
+                let opts = Options { source: "hex".into(), mic: mic.into(), silence_ms: 900, auto_stop: true };
                 assert!(matches!(Capture::start_continuous(opts, follow_up), Err(e) if e.contains("live microphone")));
             }
         }

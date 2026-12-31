@@ -35,7 +35,7 @@ pub struct Config {
     pub ignore_while_playing: bool,
     /// Take the speakers' own sound out of the microphone while listening.
     pub echo_cancel: bool,
-    /// "voxtype" or "wispr", or empty while nothing is chosen.
+    /// "hex" or "wispr", or empty while nothing is chosen.
     pub dictation: String,
     /// The PipeWire source to listen to, or empty for the default one.
     pub mic: String,
@@ -120,6 +120,8 @@ pub fn load() -> Config {
         }
     }
     let mut config: Config = serde_json::from_value(all).unwrap_or_default();
+    // Map the retired backend in memory without rewriting personal settings.
+    if config.dictation == "voxtype" { config.dictation = "hex".into(); }
     // Older settings named "auto" or "whisper": neither is a choice now.
     if !DICTATION.contains(&config.dictation.as_str()) {
         config.dictation.clear();
@@ -128,7 +130,7 @@ pub fn load() -> Config {
 }
 
 /// What can turn speech into text.
-pub const DICTATION: [&str; 2] = ["voxtype", "wispr"];
+pub const DICTATION: [&str; 2] = ["hex", "wispr"];
 
 /// A setting as it lies in the file, when it is there at all.
 pub fn saved(key: &str) -> Option<String> {
@@ -160,7 +162,7 @@ pub fn set(key: &str, value: &str) -> Result<(), String> {
         }),
         Value::Number(_) => Value::from(value.parse::<u64>().map_err(|_| format!("{key} is a number"))?),
         Value::Array(_) => value.split(',').map(str::trim).filter(|s| !s.is_empty()).map(Value::from).collect(),
-        _ if key == "dictation" && !DICTATION.contains(&value) => return Err("dictation is voxtype or wispr".into()),
+        _ if key == "dictation" && !DICTATION.contains(&value) => return Err("dictation is hex or wispr".into()),
         _ if key == "cursor_speed" && !["slow", "normal", "fast", "off"].contains(&value) => return Err("cursor_speed is slow, normal, fast or off".into()),
         _ if key == "screen_pictures" && !["always", "needed", "never"].contains(&value) => return Err("screen_pictures is always, needed or never".into()),
         _ => Value::from(value),

@@ -3,7 +3,7 @@
 //!
 //!   cargo test -p pilot-voice --test lab -- --ignored --test-threads=1 NAME
 //!
-//! voxtype_*: file clips need only a local VoxType model; the labmic tests
+//! hex_*: file clips need only a local Hex model; the labmic tests
 //!   need a daemon and PipeWire of their own, with a null sink called labmic.
 //! wispr_*: a nested Hyprland, and PILOT_BUSCTL set to the fake-wispr example.
 use pilot_voice::{Capture, Event, Events, Options};
@@ -38,11 +38,6 @@ fn all(events: Events) -> Vec<Event> {
     events.filter(|e| !matches!(e, Event::Level(_) | Event::Ended(_))).collect()
 }
 
-fn state() -> String {
-    let dir = std::env::var("XDG_RUNTIME_DIR").unwrap();
-    std::fs::read_to_string(format!("{dir}/voxtype/state")).unwrap_or_default()
-}
-
 /// Cancels at many moments. Not one event may follow.
 fn cancels(source: &str, mic: &str) {
     for ms in [0, 5, 20, 60, 120, 200, 400, 800, 1300, 1700, 2000, 2300, 2600] {
@@ -54,7 +49,7 @@ fn cancels(source: &str, mic: &str) {
             match events.recv_timeout(left) {
                 Ok(Event::Level(_)) => {}
                 Ok(e) => {
-                    if e == Event::Listening && source == "voxtype" {
+                    if e == Event::Listening && source == "hex" {
                         player = Some(Command::new("pw-play").args(["--target", "labmic", &clip("cancel", &[0])]).spawn().unwrap());
                     }
                     seen.push(e);
@@ -78,11 +73,10 @@ fn cancels(source: &str, mic: &str) {
 
 #[test]
 #[ignore]
-fn voxtype_cancel_leaves_nothing() {
-    cancels("voxtype", "labmic.monitor");
+fn hex_cancel_leaves_nothing() {
+    cancels("hex", "labmic.monitor");
     // Its transcription could still end now.
     std::thread::sleep(Duration::from_secs(2));
-    assert_eq!(state(), "idle");
     let dir = std::env::var("XDG_RUNTIME_DIR").unwrap() + "/eshos-pilot-voice";
     let left: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|f| f.file_name()).collect();
     let mine = std::process::id().to_string();
@@ -91,25 +85,24 @@ fn voxtype_cancel_leaves_nothing() {
 
 #[test]
 #[ignore]
-fn voxtype_starts_again_right_after_a_cancel() {
+fn hex_starts_again_right_after_a_cancel() {
     for _ in 0..5 {
-        let (first, _events) = Capture::start(options("voxtype", "labmic.monitor")).unwrap();
+        let (first, _events) = Capture::start(options("hex", "labmic.monitor")).unwrap();
         std::thread::sleep(Duration::from_millis(250));
         first.cancel();
-        let (_second, events) = Capture::start(options("voxtype", "labmic.monitor")).unwrap();
+        let (_second, events) = Capture::start(options("hex", "labmic.monitor")).unwrap();
         let heard = events.recv_timeout(Duration::from_secs(4));
         assert_eq!(heard, Ok(Event::Listening));
     }
     // The last one lets go in the background.
     std::thread::sleep(Duration::from_secs(1));
-    assert_eq!(state(), "idle");
 }
 
 #[test]
 #[ignore]
-fn voxtype_goes_on_after_a_short_pause() {
+fn hex_goes_on_after_a_short_pause() {
     let mic = format!("file:{}", clip("two", &[500, 0]));
-    let (_capture, events) = Capture::start(options("voxtype", &mic)).unwrap();
+    let (_capture, events) = Capture::start(options("hex", &mic)).unwrap();
     let seen = all(events);
     println!("{seen:?}");
     // One request, both sentences: the pause did not end it.
@@ -118,11 +111,11 @@ fn voxtype_goes_on_after_a_short_pause() {
 }
 
 #[test]
-#[ignore = "requires VoxType with a local model and no cloud fallback"]
-fn voxtype_reads_a_real_partial_before_the_complete_request() {
+#[ignore = "requires Hex with a local model and no cloud fallback"]
+fn hex_reads_a_real_partial_before_the_complete_request() {
     let file = clip("preview", &[500, 0]);
     let mic = format!("file:{file}");
-    let opts = Options { silence_ms: 1600, ..options("voxtype", &mic) };
+    let opts = Options { silence_ms: 1600, ..options("hex", &mic) };
     let (_capture, events) = Capture::start(opts).unwrap();
     let seen: Vec<_> = events.filter(|e| !matches!(e, Event::Level(_))).collect();
     std::fs::remove_file(file).unwrap();
@@ -137,9 +130,9 @@ fn voxtype_reads_a_real_partial_before_the_complete_request() {
 
 #[test]
 #[ignore]
-fn voxtype_in_a_conversation_has_the_words_soon_after_the_turn() {
+fn hex_in_a_conversation_has_the_words_soon_after_the_turn() {
     let mic = format!("file:{}", clip("talk", &[500, 0]));
-    let (_capture, events) = Capture::start_continuous(options("voxtype", &mic), false).unwrap();
+    let (_capture, events) = Capture::start_continuous(options("hex", &mic), false).unwrap();
     let mut ended = None;
     for event in events {
         match event {
@@ -157,17 +150,17 @@ fn voxtype_in_a_conversation_has_the_words_soon_after_the_turn() {
 
 #[test]
 #[ignore]
-fn voxtype_hears_nothing_in_silence() {
+fn hex_hears_nothing_in_silence() {
     let begun = Instant::now();
-    let (_capture, events) = Capture::start(options("voxtype", &format!("file:{}", clip("none", &[])))).unwrap();
+    let (_capture, events) = Capture::start(options("hex", &format!("file:{}", clip("none", &[])))).unwrap();
     assert_eq!(all(events), [Event::Listening, Event::Nothing]);
     assert!((7500..9000).contains(&begun.elapsed().as_millis()));
 }
 
 #[test]
 #[ignore]
-fn voxtype_finishes_by_hand() {
-    let (capture, events) = Capture::start(options("voxtype", &format!("file:{}", clip("hand", &[0])))).unwrap();
+fn hex_finishes_by_hand() {
+    let (capture, events) = Capture::start(options("hex", &format!("file:{}", clip("hand", &[0])))).unwrap();
     std::thread::sleep(Duration::from_millis(1650));
     capture.finish();
     let asked = Instant::now();
