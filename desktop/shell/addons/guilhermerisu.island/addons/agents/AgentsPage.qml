@@ -279,21 +279,14 @@ ColumnLayout {
               font.pixelSize: page.view.detailFontSize
             }
           }
-          Item {
+          DotField {
             Layout.fillWidth: true
             Layout.preferredHeight: 8
-            Rectangle {
-              anchors.fill: parent
-              radius: 4
-              color: page.view.well
-              Rectangle {
-                width: Math.max(limit.used > 0 ? parent.height : 0, parent.width * Math.min(1, limit.used))
-                Behavior on width { MotionAnimation { theme: page.view.host.theme; pace: "data" } }
-                height: parent.height
-                radius: parent.radius
-                color: page.usedColor(limit.used)
-              }
-            }
+            mode: "level"
+            running: false
+            value: Math.min(1, limit.used)
+            ink: page.usedColor(limit.used)
+            Behavior on value { MotionAnimation { theme: page.view.host.theme; pace: "data" } }
           }
           Text {
             Layout.fillWidth: true

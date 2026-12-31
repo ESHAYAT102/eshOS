@@ -86,20 +86,16 @@ CcSection {
       font.pixelSize: card.center.host.theme.size.subheadline
       font.weight: Font.DemiBold
     }
-    Rectangle {
+    DotField {
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.bottom: parent.bottom
-      height: 5
-      radius: 2.5
-      color: card.center.well
-      Rectangle {
-        width: parent.width * meter.remaining / 100
-        height: parent.height
-        radius: parent.radius
-        color: meter.remaining <= 10 ? card.center.host.theme.system.red : meter.tint
-        Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-      }
+      height: 8
+      mode: "level"
+      running: false
+      value: meter.remaining / 100
+      ink: meter.ok && meter.remaining <= 10 ? card.center.host.theme.system.red : meter.tint
+      Behavior on value { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
     }
   }
 
@@ -123,5 +119,5 @@ CcSection {
   }
 
   ProviderRow { Layout.topMargin: -24; name: "Claude"; provider: card.claudeRecord; tint: "#d97757" }
-  ProviderRow { name: "Codex"; provider: card.codexRecord; tint: card.center.accent }
+  ProviderRow { name: "Codex"; provider: card.codexRecord; tint: "#92c5ff" }
 }
