@@ -1,0 +1,35 @@
+pkgname=eshos-omacut
+pkgver=0.8.4
+pkgrel=1
+pkgdesc="Omacut video editor with eshOS theme and language support"
+arch=(x86_64)
+url="https://github.com/omacom/omacut"
+license=(MIT)
+depends=(ffmpeg qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg xdg-desktop-portal)
+makedepends=(cmake)
+provides=("omacut=$pkgver")
+conflicts=(omacut omacut-bin)
+source=("omacut-$pkgver.tar.gz::https://codeload.github.com/omacom/omacut/tar.gz/refs/tags/v$pkgver")
+sha256sums=(079faa74ead1eb51a9767c76a85b0edfa07af92ead088ee6d56e32fc04569d64)
+
+prepare() {
+  sed -i 's|/omarchy/|/eshos/|g; s/OMARCHY_PATH/ESHOS_PATH/g' \
+    "omacut-$pkgver"/src/{theme,translator}.cpp
+}
+
+build() {
+  cmake -S "omacut-$pkgver" -B build -DCMAKE_BUILD_TYPE=Release
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build --output-on-failure
+}
+
+package() {
+  install -Dm755 build/omacut "$pkgdir/usr/bin/omacut"
+  cd "omacut-$pkgver"
+  install -Dm644 pkgbuild/omacut.desktop "$pkgdir/usr/share/applications/omacut.desktop"
+  install -Dm644 pkgbuild/omacut.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/omacut.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
