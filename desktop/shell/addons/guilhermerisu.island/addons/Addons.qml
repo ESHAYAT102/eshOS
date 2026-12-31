@@ -64,8 +64,8 @@ Item {
       description: "The password prompt for privileged actions, in the island" },
     { id: "audio", name: "Audio", icon: "󰕾", color: "#cba6f7", default: true, source: "audio/AudioAddon.qml",
       description: "Output volume from 0 to 150%, mute and outputs (show audio)" },
-    { id: "voxtype", name: "Voxtype", icon: "󰍬", color: "#ff453a", default: true, source: "voxtype/VoxtypeAddon.qml",
-      description: "Dictation (Voxtype) recording and transcribing on the island" },
+    { id: "hex", name: "Hex", icon: "󰍬", color: "#ff453a", default: true, source: "hex/HexAddon.qml",
+      description: "Dictation (Hex) recording and transcribing on the island" },
     { id: "updates", name: "Updates", icon: "󰚰", color: "#ff9f0a", default: true, source: "updates/UpdatesAddon.qml",
       description: "Tells you about pending system updates, and greys out the Control Center's update button when there are none" },
     { id: "storage", name: "Storage", icon: "󰋊", color: "#f97316", default: true, source: "storage/StorageAddon.qml",
@@ -231,6 +231,7 @@ Item {
   }
   function isEnabled(id) {
     var saved = settings.addons || {}
+    if (id === "hex" && saved.hex === undefined && saved.voxtype !== undefined) return !!saved.voxtype
     if (saved[id] !== undefined) return !!saved[id]
     var e = entry(id)
     return !!(e && e.default)

@@ -7,5 +7,9 @@
 program=${1:?Usage: eshos-app-or-choose <command> <how to start it...>}
 shift
 
+# Older accounts may still have the stock shortcut until Hyprland reloads.
+if [[ $program == voxtype && $* == 'voxtype record toggle' ]]; then
+  exec eshos-dictation-hex toggle
+fi
 command -v "$program" >/dev/null && exec "$@"
 exec eshos-onboarding open apps

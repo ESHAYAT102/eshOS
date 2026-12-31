@@ -66,7 +66,7 @@ Item {
     host.keyboard.refresh()
     if (!screensaverRead.running) screensaverRead.running = true
     if (!reminderRead.running) reminderRead.running = true
-    if (!voxtypeCheck.running) voxtypeCheck.running = true
+    if (!hexCheck.running) hexCheck.running = true
   }
 
   // --- Network ---
@@ -219,7 +219,7 @@ Item {
     if (key === "screensaver") return screensaverOn ? "On" : "Off"
     if (key === "screenshot") return "Region or window"
     if (key === "screenrecord") return recorder.recording ? recorder.timeText(recorder.elapsed) : recorder.active ? "Saving…" : "Off"
-    if (key === "dictate") return !voxtypeInstalled ? "Not installed" : dictation === "recording" ? "Listening…" : dictation === "transcribing" ? "Transcribing…" : "Off"
+    if (key === "dictate") return !hexInstalled ? "Not installed" : dictation === "recording" ? "Listening…" : dictation === "transcribing" ? "Transcribing…" : "Off"
     if (key === "reminder") return reminderCount === 0 ? "None set" : reminderCount === 1 ? "1 active" : reminderCount + " active"
     if (key === "power") return profileLabels[profileName] || "Balanced"
     if (key === "keyboard") return keyboardLabel
@@ -321,41 +321,24 @@ Item {
     }
   }
 
-  // --- Dictate: eshOS's voxtype dictation, as on Super+Ctrl+X, once the
-  // island has closed so the text lands in the focused window; offers
-  // eshOS's installer when voxtype isn't there ---
-  property bool voxtypeInstalled: false
-  // "idle", "recording" or "transcribing", followed only while the control
-  // is in the control center.
-  property string dictation: "idle"
+  // Share the island's Hex status probe. Delay recording until focus returns.
+  property bool hexInstalled: false
+  readonly property var hexAddon: host.addons.root("hex")
+  readonly property string dictation: hexAddon ? hexAddon.phase : "idle"
   Process {
-    id: voxtypeCheck
-    command: ["eshos-cmd-present", "voxtype"]
-    onExited: function(code) { controls.voxtypeInstalled = code === 0 }
-  }
-  Process {
-    command: ["voxtype", "status", "--follow", "--format", "json"]
-    running: controls.voxtypeInstalled && !!controls.settings.dictateControl
-    onRunningChanged: if (!running) controls.dictation = "idle"
-    stdout: SplitParser {
-      onRead: function(line) {
-        try {
-          var data = JSON.parse(line)
-          var state = String(data.alt || data.class || "idle")
-          controls.dictation = state === "recording" || state === "transcribing" ? state : "idle"
-        } catch (e) {}
-      }
-    }
+    id: hexCheck
+    command: ["eshos-cmd-present", "hex"]
+    onExited: function(code) { controls.hexInstalled = code === 0 }
   }
   Timer {
     id: dictationDelay
     interval: 300
-    onTriggered: Quickshell.execDetached(["voxtype", "record", "toggle"])
+    onTriggered: Quickshell.execDetached(["eshos-dictation-hex", "toggle"])
   }
   function toggleDictation() {
-    if (!voxtypeInstalled) {
+    if (!hexInstalled) {
       host.view = "rest"
-      Quickshell.execDetached(["eshos-launch-floating-terminal-with-presentation", "eshos-voxtype-install"])
+      Quickshell.execDetached(["eshos-launch-floating-terminal-with-presentation", "eshos-install-dictation-hex"])
       return
     }
     host.view = "rest"

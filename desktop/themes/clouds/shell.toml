@@ -8,7 +8,7 @@
 background       = "#281f1a"
 background-alpha = 0.60
 text             = "#d0cbb2"
-# Modules calling attention to themselves (recording, voxtype, alerts, updates)
+# Modules calling attention to themselves (recording, hex, alerts, updates)
 active           = "#8c7666"
 # Cross-axis size at font base-size 12. size-horizontal is the height of
 # top/bottom bars; size-vertical is the width of left/right bars. With

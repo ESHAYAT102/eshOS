@@ -1,18 +1,18 @@
 import QtQuick
 import "../../components"
 
-// Voxtype on the island (see VoxtypeAddon): recording, a pulsing red dot, level
+// Hex on the island (see HexAddon): recording, a pulsing red dot, level
 // bars and the length; transcribing, a spinner and "Transcribing". The ×
 // cancels what's being recorded.
 Item {
   id: pill
-  required property var vox
-  readonly property var host: vox.host
+  required property var dictation
+  readonly property var host: dictation.host
   readonly property var theme: host.theme
-  readonly property bool recording: vox.phase === "recording"
+  readonly property bool recording: dictation.phase === "recording"
   readonly property color red: "#ff453a"
 
-  opacity: vox.pillShown ? 1 : 0
+  opacity: dictation.pillShown ? 1 : 0
   visible: opacity > 0.01
   Behavior on opacity { MotionAnimation { theme: pill.theme; pace: "fade"; curve: "fade" } }
 
@@ -124,7 +124,7 @@ Item {
     visible: pill.recording
     Text {
       anchors.verticalCenter: parent.verticalCenter
-      text: pill.vox.timeText(pill.vox.elapsed)
+      text: pill.dictation.timeText(pill.dictation.elapsed)
       color: pill.theme.text
       font.family: pill.theme.textFontFamily
       font.pixelSize: pill.theme.size.body
@@ -147,7 +147,7 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: pill.vox.control("cancel")
+        onClicked: pill.dictation.control("cancel")
       }
     }
   }

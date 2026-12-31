@@ -92,9 +92,9 @@ splash_before=$(cd "$share/default/splash" && find . -type f -print0 | sort -z |
 if (( ${#remove[@]} )); then
   # Services the removed packages leave behind.
   systemctl --root="$root" disable docker.socket 2>/dev/null || true
-  systemctl --root="$root" --global disable voxtype.service 2>/dev/null || true
   in_root pacman -Rns --noconfirm "${remove[@]}"
 fi
+systemctl --root="$root" --global enable hex.service
 for package in "$here"/prebuilt/*.pkg.tar.zst; do
   [[ -f $package ]] || continue
   cp "$package" "$root/var/cache/pacman/pkg/"

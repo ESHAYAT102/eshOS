@@ -63,7 +63,9 @@ bind("SUPER + S", "Spotify", "eshos-app-or-choose spotify spotify")
 bind("SUPER + SHIFT + M", "kew", "uwsm app -- $TERMINAL -e kew")
 bind("SUPER + ALT + S", "Share", "eshos-app-or-choose localsend localsend")
 bind("SUPER + I", "Settings", "eshos-menu toggle setup")
-bind("SUPER + X", "Dictation", "eshos-app-or-choose voxtype voxtype record toggle")
+bind("SUPER + X", "Hex dictation", hl.dsp.global("anomaly.hex:dictation"))
+bind("SUPER + ALT + X", "Hex Annotate", hl.dsp.global("anomaly.hex:capture"))
+bind("CTRL + ALT + V", "Hex Paste last dictation", hl.dsp.global("anomaly.hex:paste-last"))
 
 local repeat_locked = { locked = true, repeating = true }
 bind("ALT + XF86AudioRaiseVolume", nil, "eshos-audio-output-volume raise", repeat_locked)

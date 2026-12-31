@@ -1,0 +1,40 @@
+#!/usr/bin/bash
+# eshos:hidden=true
+# eshos:summary=Initialize Hex once, before the first login with Hex
+set -eu
+umask 077
+dir=${XDG_DATA_HOME:-$HOME/.local/share}/hex
+if [[ ${1:-} == model ]]; then
+  [[ -f $dir/.eshos-model-pending ]] || exit 0
+  status=$(hex status --json)
+  if jq -e '.model.installed or .model.id != "parakeet_unified_en"' <<<"$status" >/dev/null; then
+    rm -f "$dir/.eshos-model-pending"
+  elif jq -e '.model.preparing == null' <<<"$status" >/dev/null; then
+    hex model install parakeet_unified_en --language en
+  fi
+  exit 0
+fi
+[[ ! -e $dir/settings.json && ! -L $dir/settings.json && ! -e $dir/onboarding-complete && ! -L $dir/onboarding-complete ]] || exit 0
+mkdir -p "$dir"
+tmp=$(mktemp "$dir/.defaults.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+cat >"$tmp" <<'JSON'
+{
+  "enable_on_launch": true,
+  "dictation_hotkey": {"keys":[{"modifier":"command","side":"any"},{"code":0,"label":"X"}]},
+  "paste_last_hotkey": {"keys":[{"modifier":"control","side":"any"},{"modifier":"option","side":"any"},{"code":0,"label":"V"}]},
+  "shortcut_mode": "hold",
+  "double_tap_lock": true,
+  "capture": {
+    "enabled": true,
+    "hotkey": {"keys":[{"modifier":"option","side":"any"},{"modifier":"command","side":"any"},{"code":0,"label":"X"}]}
+  },
+  "transcription": {"language":"en","model":"parakeet_unified_en"},
+  "recording_audio_behavior": "do_nothing",
+  "pause_browser_media": false,
+  "paste_with_shift": true,
+  "labs": {"keep_on_clipboard":false,"live_typing":true}
+}
+JSON
+ln "$tmp" "$dir/settings.json" || exit 0
+touch "$dir/.eshos-model-pending" "$dir/onboarding-complete"

@@ -117,7 +117,7 @@ systemctl --root="$root" enable greetd.service bluetooth.service power-profiles-
 systemctl --root="$root" mask NetworkManager-wait-online.service
 systemctl --root="$root" --global enable vicinae.service eshos-confetti.service eshos-fcitx5.service eshos-sleep-lock.service bt-agent.service \
   eshos-clock-resync.timer eshos-recover-internal-monitor.service pipewire.socket pipewire-pulse.socket \
-  wireplumber.service gnome-keyring-daemon.socket xdg-user-dirs.service eshos-pilot.service eshos-agent-light.service
+  wireplumber.service gnome-keyring-daemon.socket xdg-user-dirs.service eshos-pilot.service eshos-agent-light.service hex.service
 # Setup has already asked everything systemd's own first boot would.
 systemctl --root="$root" mask systemd-firstboot.service
 sed -i 's/^ENABLED=.*/ENABLED=yes/' "$root/etc/ufw/ufw.conf"

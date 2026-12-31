@@ -6,7 +6,7 @@
 
 <a href="https://eshos.eshayat.com/download"><img src="docs/download.svg" alt="Download eshOS" width="240" height="54"></a>
 
-Version 8.5 · 4.1 GiB · x86_64 · [SHA-256](https://eshos.eshayat.com/download.sha256)<br>
+Version 8.6 · 4.1 GiB · x86_64 · [SHA-256](https://eshos.eshayat.com/download.sha256)<br>
 Installing erases the disk you select. [Read this first](#before-you-install).
 
 <img src="docs/screenshots/welcome.webp" alt="The eshOS welcome card on the desktop" width="900">
@@ -89,8 +89,11 @@ text and works them with its own keyboard and pointer.
   or "close it" run at once, without a model.
 - **No API keys.** Everything else goes to Claude Code, Codex or OpenCode through
   your own sign-in. Choose the agent, model and effort, or leave it automatic.
-- **Voice or typing.** Dictation is VoxType, which runs on your computer, or
-  Wispr Flow, which you install yourself.
+- **Voice or typing.** Dictation is Hex, which runs on your computer, or
+  Wispr Flow, which you install yourself. Hex downloads Parakeet Unified English
+  on first login (about 731 MB). Hold **Super+X** to dictate, double-tap for
+  hands-free recording, use **Super+Alt+X** to annotate, or **Ctrl+Alt+V** to
+  paste the last dictation.
 - **Honest about listening.** The island says it is listening only while dictation
   is recording, and shows an error if the microphone or dictation fails.
 - **One bar, not two.** With Wispr Flow, its own bar is hidden during Pilot's
@@ -164,7 +167,7 @@ Picked during setup, once there is a network (the recommended ones are ticked):
 | **Chat and media** | Discord, Telegram, Spotify, Ente Photos |
 | **Productivity** | Zed, Obsidian, LocalSend |
 | **Development** | Docker, Go |
-| **Extras** | Voice dictation (Voxtype), Moonlight, Sunshine |
+| **Extras** | Moonlight, Sunshine |
 
 ## Before you install
 

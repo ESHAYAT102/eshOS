@@ -401,9 +401,6 @@
   "setup.default.dictation.superwhisper": {
     "label": "Superwhisper"
   },
-  "setup.default.dictation.voxtype": {
-    "label": "Voxtype"
-  },
   "setup.default.terminal": {
     "label": "Терминал",
     "title": "Терминал по подразбиране"
@@ -834,9 +831,6 @@
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
-  },
-  "remove.dictation.voxtype": {
-    "label": "Voxtype"
   },
   "remove.gaming.steam": {
     "label": "Steam"

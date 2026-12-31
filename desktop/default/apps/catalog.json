@@ -44,7 +44,7 @@
       "title": "Extras",
       "column": 1,
       "apps": [
-        { "id": "dictation", "name": "Voice dictation", "repo": ["wtype"], "aur": ["voxtype-bin"], "setup": "dictation" },
+        { "id": "dictation", "name": "Hex voice dictation", "repo": ["wtype", "wl-clipboard"], "aur": ["hex-bin"], "setup": "dictation" },
         { "id": "moonlight", "name": "Moonlight", "repo": ["moonlight-qt"] },
         { "id": "sunshine", "name": "Sunshine", "aur": ["sunshine-bin"] }
       ]

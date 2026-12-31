@@ -10,7 +10,7 @@
         "tailscale": true,
         "tray": true,
         "updates": true,
-        "voxtype": true,
+        "hex": true,
         "weather": true,
         "zapfast": true
     },

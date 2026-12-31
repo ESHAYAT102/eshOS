@@ -12,10 +12,11 @@ fi
 if (($# == 0)); then
   config="${XDG_CONFIG_HOME:-$HOME/.config}/eshos/defaults/dictation"
   if [[ ! -s $config ]]; then
-    echo "No dictation backend configured. Select one in Setup > Defaults > Dictation." >&2
-    exit 1
+    echo hex
+    exit 0
   fi
   read -r backend < "$config"
+  [[ $backend != voxtype ]] || backend=hex
 else
   backend=$1
 fi

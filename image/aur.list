@@ -1,5 +1,6 @@
 # AUR packages preinstalled in eshOS: name, and the recipe commit that was
 # reviewed. A newer recipe is only used after reading it and updating the line.
+hex-bin add528a73dbcef35806d747bdf1902a5d6d165dc
 zen-browser-bin 5c3a0873b226dbeff1d3603a0e646c4fddef8bf9
 sonora-bin 93fa5d5fdaae7ffe3ccf0128052b75e41a50e680
 stormy 18ebd8bc6e1b27e8ac7f84ac92f138e8058a2560

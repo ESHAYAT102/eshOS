@@ -6,7 +6,7 @@ local function island(keys, description, command)
 end
 
 -- format: 2
--- addons: agents,ask,audio,calendar,displays,faceunlock,polkit,stats,storage,tailscale,tray,updates,voxtype,weather,zapfast
+-- addons: agents,ask,audio,calendar,displays,faceunlock,polkit,stats,storage,tailscale,tray,updates,hex,weather,zapfast
 island("SUPER + SPACE", "eshOS Menu", "show menu")
 island("SUPER + K", "Keybindings", "show keybinds")
 island("SUPER + CTRL + E", "Emoji", "show emoji")

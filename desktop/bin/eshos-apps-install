@@ -60,7 +60,7 @@ for id in "${ids[@]}"; do
   if $ok; then
     case $(field "$id" '.setup // empty') in
       docker) sudo systemctl enable --now docker.socket || ok=false ;;
-      dictation) eshos-install-dictation-voxtype || ok=false ;;
+      dictation) eshos-install-dictation-hex || ok=false ;;
     esac
   fi
   if $ok; then

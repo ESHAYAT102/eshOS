@@ -40,7 +40,7 @@ Status: draft, 2026-11-30. Items marked *(assumed)* still need a yes.
 - Keep: notifications, volume/brightness popups, password prompts, idle lock and
   suspend, app theming, Wi-Fi, Bluetooth, audio, power, clipboard, screenshots,
   firewall, disk encryption, snapshots, updates.
-- Keep: Glance face unlock, Voxtype dictation, confetti, ZapFast pill, storage
+- Keep: Glance face unlock, Hex dictation, confetti, ZapFast pill, storage
   card, weather, calendar, AI agent usage, Vicinae, stay awake during media.
 - XCompose: every shortcut of the current setup, with Caps Lock as the compose
   key. The four personal ones (phone, email, name, website) are not part of the
@@ -72,7 +72,7 @@ A new home folder holds only `code`, `Documents`, `Downloads`, `Music`,
 | Own tools | Argus, skate, skater |
 | Remote | Moonlight, Sunshine, mosh |
 | System | nwg-look |
-| Desktop | Voxtype, Tailscale, Vicinae, Glance (needs packaging) |
+| Desktop | Hex, Tailscale, Vicinae, Glance (needs packaging) |
 
 No calculator app: the notch and Vicinae have one.
 

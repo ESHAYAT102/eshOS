@@ -9,6 +9,7 @@ local function default_dictation()
 
   local backend = file:read("*l")
   file:close()
+  if backend == "voxtype" then return "hex" end
 
   if backend and backend:match("^[a-z0-9][a-z0-9-]*$") then
     return backend
