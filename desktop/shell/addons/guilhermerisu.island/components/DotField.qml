@@ -71,6 +71,18 @@ Canvas {
     var head = (time * 0.55) % 1.4 - 0.2
     var stream = mode === "incoming" || mode === "outgoing"
     c.fillStyle = ink
+    // Volume and brightness: two equal dots per column, right to the ends.
+    if (mode === "level") {
+      for (var col = 0; col < cols; col++) {
+        c.globalAlpha = 0.2 + 0.8 * Math.max(0, Math.min(1, fraction * cols - col))
+        for (var rowIndex = 0; rowIndex < 2; rowIndex++) {
+          c.beginPath()
+          c.arc(x0 + col * pitch, half + (rowIndex - 0.5) * pitch, 1.4, 0, Math.PI * 2)
+          c.fill()
+        }
+      }
+      return
+    }
     for (var i = 0; i < cols; i++) {
       var x = x0 + i * pitch, xn = i / (cols - 1)
       var quiet = 0
@@ -99,9 +111,7 @@ Canvas {
         // Braided traces, as Hex's. Too few rows for them make a plain bar.
         var bolt = Math.max(Math.exp(-(j - a) * (j - a) / 0.5), 0.65 * Math.exp(-(j - b) * (j - b) / 0.5))
         var light
-        if (mode === "level")
-          light = Math.max(0, Math.min(1, fraction * cols - i))
-        else if (stream) {
+        if (stream) {
           // Stagger short trails on three lanes. The bright end leads.
           var lane = Math.abs(j - Math.round(mid))
           var along = mode === "incoming" ? xn : 1 - xn
