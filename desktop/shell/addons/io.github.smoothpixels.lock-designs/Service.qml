@@ -298,8 +298,9 @@ Item {
   Process {
     id: faceCheck
     running: true
-    // Only once a face is enrolled (Setup > Security > Face Unlock).
-    command: ["test", "-f", root.home + "/.local/share/glance/enrollment.bin"]
+    // Turning off Glance can leave the enrollment on disk.
+    command: ["sh", "-c", "test -f \"$1\" && systemctl --user is-enabled --quiet glanced.service && systemctl --user is-active --quiet glanced.service",
+              "face-check", root.home + "/.local/share/glance/enrollment.bin"]
     onExited: function(code) { root.faceConfigured = code === 0 }
   }
   Process {
@@ -331,6 +332,7 @@ Item {
     root.faceAuthenticating = false
     root.faceFailures = 0
     faceProc.running = false
+    root.faceConfigured = false
     faceCheck.running = true
   }
   function startFingerprint() {
@@ -1255,6 +1257,8 @@ Item {
         realScreens: root.realScreenCount(),
         passwordPam: root.passwordPamConfigured,
         fingerprint: root.fingerprintConfigured,
+        faceConfigured: root.faceConfigured,
+        faceAuthenticating: root.faceAuthenticating,
         authenticating: root.authenticating,
         design: root.activeDesignId,
         selectedDesign: root.selectedDesignId,
