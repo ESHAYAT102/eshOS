@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell.Io
 import ".."
+import "../../views/control-center"
 
 // The current weather and the next hours' for the city set in the addon's
 // options, from Open-Meteo (no key needed), as an island view (see
@@ -15,6 +16,23 @@ import ".."
 Addon {
   id: weatherAddon
   views: [{ name: "weather", width: 480, padding: 22, component: weatherView }]
+  tiles: [{ key: "current", title: "Weather", component: weatherTile }]
+  Component {
+    id: weatherTile
+    CcTile {
+      anchors.fill: parent
+      center: parent.center
+      readonly property var now: weatherAddon.current
+      icon: "󰖐"
+      title: now ? (weatherAddon.place.split(",")[0] || "Weather") : "Weather"
+      subtitle: now ? Math.round(now.temperature) + (weatherAddon.fahrenheit ? "°F" : "°C")
+          + " · " + weatherAddon.describe(now.code)
+        : weatherAddon.status === "missing" ? "Set location"
+        : weatherAddon.status === "unknown" ? "City not found"
+        : weatherAddon.status === "offline" ? "Offline" : "Loading…"
+      onClicked: weatherAddon.host.view = "weather"
+    }
+  }
   Component {
     id: weatherView
     WeatherView { weather: weatherAddon; active: weatherAddon.host.view === "weather" }

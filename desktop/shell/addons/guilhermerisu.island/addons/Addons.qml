@@ -89,6 +89,8 @@ Item {
         { key: "discord", label: "Discord", detail: "Calls and voice channels, in the app or a browser", type: "switch", default: false },
         { key: "slack", label: "Slack", detail: "Huddles, in the app or a browser", type: "switch", default: true }
       ] },
+    { id: "alarms", name: "Alarms", icon: "󰀠", color: "#ff9f0a", default: true, source: "alarms/AlarmsAddon.qml",
+      description: "Schedule alarms, snooze or dismiss them on the island" },
     { id: "timer", name: "Timer", icon: "󰔛", color: "#1c1c1e", default: false, source: "timer/TimerAddon.qml",
       zone: { minWidth: 340 },
       iconLayers: [

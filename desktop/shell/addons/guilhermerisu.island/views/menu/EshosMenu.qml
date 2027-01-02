@@ -438,6 +438,11 @@ ListPicker {
   // island's own view instead.
   function nativeView(command) {
     var c = String(command || "")
+    if (c === "eshos-shell guilhermerisu.island show alarms") return "alarms"
+    if (c === "eshos-shell guilhermerisu.island show alarm-list") return "alarm-list"
+    if (c === "eshos-shell guilhermerisu.island show alarm-clear") return "alarm-clear"
+    if (c === "eshos-shell guilhermerisu.island show timer") return "timer"
+    if (c === "eshos-shell guilhermerisu.island show calendar") return "calendar"
     if (/^eshos-reminder\s+(-i|--interactive)\s*$/.test(c) || c.indexOf("summon eshos.reminders") !== -1) return "reminder"
     if (c.indexOf("summon eshos.clipboard") !== -1) return "clipboard"
     if (c.indexOf("summon eshos.image-picker") !== -1 && c.indexOf("themes") !== -1) return "themes"

@@ -141,9 +141,9 @@ Item {
       // Nothing that day, or why there's nothing to show.
       Text {
         id: notice
-        readonly property string status: view.calendar.status
+        readonly property string status: view.calendar.paired ? "ready" : view.calendar.status
         readonly property bool actionable: status === "missing" || status === "offline"
-        visible: view.dayEvents.length === 0
+        visible: view.dayEvents.length === 0 && !(status === "missing" && view.calendar.linkStatus !== "disabled")
         width: parent.width
         wrapMode: Text.WordWrap
         text: status === "missing" ? "Add a calendar in Settings"
@@ -165,6 +165,28 @@ Item {
           onClicked: notice.status === "missing"
             ? view.host.openSettings("Addons", view.calendar.addon.id)
             : view.calendar.retry()
+        }
+      }
+      Text {
+        readonly property string stateName: view.calendar.linkStatus
+        visible: stateName !== "disabled"
+        width: parent.width
+        wrapMode: Text.WordWrap
+        text: view.calendar.openingFailed ? "Try opening Calendar again"
+          : stateName === "pending" ? "Finish pairing in Calendar"
+          : stateName === "offline" ? "Calendar offline · Retry"
+          : stateName === "ready" ? "Open Calendar ↗"
+          : stateName === "revoked" ? "Reconnect Calendar" : "Connect Calendar"
+        color: linkMouse.containsMouse ? view.ink : view.accent
+        font.family: view.theme.textFontFamily
+        font.pixelSize: view.theme.size.body
+        font.weight: Font.Medium
+        MouseArea {
+          id: linkMouse
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: parent.stateName === "offline" ? view.calendar.retry() : view.calendar.openCalendar()
         }
       }
     }
@@ -277,6 +299,7 @@ Item {
           readonly property date date: new Date(view.calendar.shownYear, view.calendar.shownMonth, index + 1)
           readonly property bool isToday: view.calendar.sameDay(date, view.calendar.today)
           readonly property bool isSelected: view.calendar.sameDay(date, view.calendar.selected)
+          readonly property var firstEvent: view.calendar.eventsOn(date)[0] || null
           x: (slot % 7) * view.cell
           y: Math.floor(slot / 7) * month.rowHeight
           width: view.cell
@@ -303,6 +326,16 @@ Item {
             font.pixelSize: view.theme.size.body
             font.weight: day.isToday ? Font.DemiBold : Font.Normal
             font.features: { "tnum": 1 }
+          }
+          Rectangle {
+            visible: !!day.firstEvent
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: parent.height / 2 + 9
+            width: 4
+            height: 4
+            radius: 2
+            color: day.isSelected && day.isToday ? view.theme.accentText
+              : day.firstEvent ? day.firstEvent.color : "transparent"
           }
           MouseArea {
             id: dayMouse

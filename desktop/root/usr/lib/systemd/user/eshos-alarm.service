@@ -1,0 +1,11 @@
+[Unit]
+Description=eshOS alarms
+
+[Service]
+ExecStart=/usr/bin/eshos-alarm serve
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=default.target

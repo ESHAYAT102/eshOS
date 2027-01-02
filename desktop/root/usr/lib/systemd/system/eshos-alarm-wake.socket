@@ -1,0 +1,12 @@
+[Unit]
+Description=eshOS alarm wake requests
+
+[Socket]
+ListenStream=/run/eshos-alarm-wake.sock
+SocketMode=0660
+SocketGroup=wheel
+Accept=yes
+MaxConnections=16
+
+[Install]
+WantedBy=sockets.target

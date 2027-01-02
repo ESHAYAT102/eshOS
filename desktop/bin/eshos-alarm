@@ -1,0 +1,228 @@
+#!/usr/bin/python3
+"""Local-time alarms. One user service owns the schedule and audio stream."""
+import datetime as dt
+import fcntl
+import json
+import os
+from pathlib import Path
+import select
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+STATE = Path(os.getenv("XDG_STATE_HOME") or Path.home()/".local/state")/"eshos/alarms.json"
+SOCK = Path(os.getenv("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))/"eshos-alarm.sock"
+SOUND = Path(__file__).resolve().parents[1]/"default/lasso-alarm.mp3"
+DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+def repeat_days(mode):
+    if mode in ("once", "tomorrow", "daily"):
+        return DAYS
+    if mode == "weekdays":
+        return DAYS[:5]
+    selected = set(mode.split(","))
+    if not selected.issubset(DAYS):
+        raise ValueError("Choose at least one weekday, e.g. Mon,Wed,Fri")
+    return tuple(day for day in DAYS if day in selected)
+
+
+def occurrence(clock, mode, after):
+    allowed = repeat_days(mode)
+    hour = dt.datetime.strptime(clock, "%H:%M").time()
+    day = dt.datetime.fromtimestamp(after).date()
+    if mode == "tomorrow":
+        day += dt.timedelta(days=1)
+    while True:
+        stamp = int(dt.datetime.combine(day, hour).timestamp())
+        if stamp > after and DAYS[day.weekday()] in allowed:
+            return stamp
+        day += dt.timedelta(days=1)
+
+
+def advance(state, row, now):
+    if row["repeat"] == "once":
+        state["alarms"].remove(row)
+    else:
+        row["due"] = occurrence(row["clock"], row["repeat"], max(row["due"], now))
+
+
+def update(state, args, now):
+    rows = state["alarms"]
+    for row in rows[:]:
+        if row["due"] <= now:
+            # Allow short delays on resume, without replaying yesterday's alarms.
+            if now - row["due"] < 900:
+                state["ringing"] = now
+            advance(state, row, now)
+    rows.sort(key=lambda a: a["due"])
+    match args:
+        case []:
+            return ""
+        case ["set", clock, mode]:
+            if mode not in ("daily", "weekdays", "once", "tomorrow"):
+                mode = ",".join(repeat_days(mode))
+            due = occurrence(clock, mode, now)
+            repeat = "once" if mode == "tomorrow" else mode
+        case ["in", minutes] if 1 <= int(minutes) <= 10080:
+            due = now + 60 * int(minutes)
+            repeat = "once"
+        case ["dismiss"] | ["snooze"]:
+            if not state["ringing"]:
+                raise ValueError("No alarm is ringing")
+            state["ringing"] = 0
+            if args[0] == "dismiss":
+                return "Alarm dismissed"
+            due, repeat = now + 540, "once"
+        case ["skip"] | ["skip-tomorrow"]:
+            matches = rows
+            if args[0] == "skip-tomorrow":
+                tomorrow = dt.datetime.fromtimestamp(now).date() + dt.timedelta(days=1)
+                matches = [r for r in rows if dt.date.fromtimestamp(r["due"]) == tomorrow]
+                if len(matches) > 1:
+                    raise ValueError("Multiple alarms tomorrow. Choose one in Alarms.")
+            if not matches:
+                raise ValueError("No matching alarm")
+            advance(state, matches[0], now)
+            return "Skipped one alarm"
+        case ["clear"]:
+            rows.clear()
+            return "Alarms cleared"
+        case ["remove", key]:
+            for row in rows:
+                if row["id"] == key:
+                    rows.remove(row)
+                    return "Alarm removed"
+            raise ValueError("Alarm not found")
+        case ["show"]:
+            lines = ["Alarm ringing"] if state["ringing"] else []
+            for r in rows:
+                lines.append(time.strftime("%a %-I:%M %p", time.localtime(r["due"])) + " " + r["repeat"])
+            return ", ".join(lines) or "No alarms"
+        case _:
+            raise ValueError("Use set HH:MM once|tomorrow|daily|weekdays|Mon,Wed,Fri, in MINUTES, show, skip, snooze or dismiss")
+    if not any(r["due"] == due and r["repeat"] == repeat for r in rows):
+        rows.append(dict(id=uuid.uuid4().hex, due=due, repeat=repeat,
+                         clock=time.strftime("%H:%M", time.localtime(due))))
+    return ("Snoozed until " if args[0] == "snooze" else "Alarm set for ") + time.strftime("%a %-I:%M %p", time.localtime(due))
+
+
+def save(state, path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w") as f:
+        json.dump(state, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(f.name, path)
+
+
+def arm(due):
+    # Closing this connection disarms only our own wakeup.
+    client = socket.socket(socket.AF_UNIX)
+    client.settimeout(2)
+    try:
+        client.connect("/run/eshos-alarm-wake.sock")
+        client.sendall(f"{due}\n".encode())
+        if client.recv(1) == b"1":
+            return client
+    except OSError:
+        pass
+    client.close()
+    return None
+
+
+def serve():
+    lock = SOCK.with_suffix(".lock").open("a")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    state = json.loads(STATE.read_text()) if STATE.exists() else dict(alarms=[], ringing=0)
+    if STATE.is_symlink() or not isinstance(state.get("alarms"), list) or "ringing" not in state:
+        raise ValueError("Unexpected alarm state file")
+    # A fresh login only needs the runtime view. Persist on schedule changes.
+    persisted = (json.dumps(state["alarms"]), state["ringing"])
+    state.pop("volume", None)
+    if state["ringing"] < time.time() - 900:
+        state["ringing"] = 0
+    server = socket.socket(socket.AF_UNIX)
+    SOCK.unlink(missing_ok=True)
+    server.bind(str(SOCK))
+    server.listen()
+    player = wake = client = scheduled = None
+    retry_at = 0
+    previous = ""
+    while True:
+        now = int(time.time())
+        update(state, [], now)
+        if client:
+            try:
+                client.settimeout(1)
+                args = json.loads(client.makefile("rb").readline(4096))
+                if not isinstance(args, list) or not args or not all(isinstance(a, str) for a in args):
+                    raise ValueError("Expected alarm command arguments")
+                reply = [True, update(state, args, now)]
+            except (OSError, ValueError, TypeError) as exc:
+                reply = [False, str(exc)]
+        rows = state["alarms"]
+        rows.sort(key=lambda a: a["due"])
+        due = rows[0]["due"] if rows else None
+        if player and (not state["ringing"] or player.poll() is not None):
+            player.terminate()
+            player.wait()
+            player = None
+        if state["ringing"] and not player:
+            player = subprocess.Popen(["mpv", "--no-config", "--no-video", "--no-terminal",
+                "--loop-file=inf", "--audio-client-name=eshOS Alarm", "--volume=100", str(SOUND)])
+        if scheduled != due or (wake and select.select([wake], [], [], 0)[0]) or (
+                due and not wake and time.monotonic() >= retry_at):
+            if wake:
+                wake.close()
+            wake = arm(due) if due else None
+            scheduled = due
+            retry_at = time.monotonic() + 30
+        state["wake"] = wake is not None
+        encoded = json.dumps(state)
+        if encoded != previous:
+            schedule = (json.dumps(rows), state["ringing"])
+            if schedule != persisted:
+                save(state, STATE)
+                persisted = schedule
+            save(state, SOCK.with_suffix(".json"))
+            previous = encoded
+        if client:
+            if reply[0] and due and not wake and args[0] in ("in", "set", "snooze", "show"):
+                reply[1] += ". Wake unavailable; keep the computer awake."
+            try:
+                client.sendall(json.dumps(reply).encode())
+            except OSError:
+                pass
+            client.close()
+            client = None
+        delay = max(0, min(30, due - time.time())) if due else None
+        if player:
+            delay = 2 if delay is None else min(delay, 2)
+        ready = select.select([server] + ([wake] if wake else []), [], [], delay)[0]
+        if server in ready:
+            client, _ = server.accept()
+
+
+def main(args):
+    with socket.socket(socket.AF_UNIX) as conn:
+        conn.settimeout(4)
+        conn.connect(str(SOCK))
+        conn.sendall(json.dumps(args or ["show"]).encode() + b"\n")
+        ok, message = json.load(conn.makefile())
+        print(message)
+        sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["serve"]:
+        serve()
+    else:
+        try:
+            main(sys.argv[1:])
+        except (OSError, ValueError):
+            print("Alarm service unavailable")
+            sys.exit(1)

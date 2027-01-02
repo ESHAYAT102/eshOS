@@ -1,0 +1,13 @@
+"""Hold one kernel alarm until the client disconnects or the deadline passes."""
+import os
+import select
+import sys
+import time
+
+if select.select([0], [], [], 3)[0]:
+    deadline = int(sys.stdin.buffer.readline(16))
+    if time.time() < deadline <= time.time() + 9 * 86400:
+        fd = os.timerfd_create(8)  # CLOCK_REALTIME_ALARM
+        os.timerfd_settime(fd, flags=os.TFD_TIMER_ABSTIME, initial=deadline)
+        os.write(1, b"1")
+        select.select([0, fd], [], [])

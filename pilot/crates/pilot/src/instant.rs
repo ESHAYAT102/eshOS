@@ -126,6 +126,9 @@ pub fn early(partial: &str, around: &dyn Around) -> Vec<String> {
 fn os(text: &str) -> Option<Vec<String>> {
     let low = text.to_lowercase();
     let low = low.trim_end_matches(['.', '!', '?']);
+    if let Some(command) = alarm(low) {
+        return one(format!("os alarm {command}"));
+    }
     if let Some(found) = reminder(text.trim_end_matches(['.', '!', '?']), low) {
         return Some(found);
     }
@@ -167,6 +170,55 @@ fn os(text: &str) -> Option<Vec<String>> {
     }
     let theme = low.strip_prefix("set the theme to ").or_else(|| low.strip_prefix("change the theme to ")).or_else(|| low.strip_prefix("set theme to "));
     theme.map(|name| vec![format!("os theme \"{}\"", name.replace('"', ""))])
+}
+
+fn alarm(text: &str) -> Option<String> {
+    match text {
+        "show alarms" | "show my alarms" | "list alarms" => return Some("show".into()),
+        "dismiss alarm" | "dismiss the alarm" | "stop the alarm" => return Some("dismiss".into()),
+        "snooze" | "snooze alarm" | "snooze the alarm" => return Some("snooze".into()),
+        "cancel tomorrow's alarm" | "skip tomorrow's alarm" => return Some("skip-tomorrow".into()),
+        "cancel the next alarm" | "cancel my next alarm" => return Some("skip".into()),
+        _ => {}
+    }
+    let s = ["wake me up ", "wake me ", "set an alarm ", "set alarm ", "alarm "]
+        .iter().find_map(|p| text.strip_prefix(p))?;
+    let s = s.strip_prefix("for ").unwrap_or(s);
+    if [" minute", " minutes", " hour", " hours"].iter().any(|unit| s.ends_with(unit)) {
+        let after = s.strip_prefix("in ").unwrap_or(s);
+        let (count, unit) = after.rsplit_once(' ')?;
+        let n = match count {
+            "a" | "an" => 1,
+            "half an" if unit == "hour" => return Some("in 30".into()),
+            _ => number(count)?,
+        };
+        let minutes = match unit {
+            "minute" | "minutes" => n,
+            "hour" | "hours" => n.checked_mul(60)?,
+            _ => return None,
+        };
+        return Some(format!("in {minutes}"));
+    }
+    let mut clock = s;
+    let mut repeat = "once";
+    for (phrase, mode) in [("every weekday", "weekdays"), ("on weekdays", "weekdays"), ("weekdays", "weekdays"),
+        ("every day", "daily"), ("daily", "daily"), ("tomorrow", "tomorrow")] {
+        if let Some(rest) = s.strip_suffix(&format!(" {phrase}")).or_else(|| s.strip_prefix(&format!("{phrase} "))) {
+            clock = rest;
+            repeat = mode;
+            break;
+        }
+    }
+    let clock = clock.strip_prefix("at ").unwrap_or(clock).replace("a.m", "am").replace("p.m", "pm");
+    let raw = clock.strip_suffix("am").or_else(|| clock.strip_suffix("pm")).unwrap_or(&clock).trim();
+    let (h, m) = raw.split_once(':').or_else(|| raw.split_once(' ')).unwrap_or((raw, "0"));
+    let mut h = number(h)?;
+    let m = number(m)?;
+    if raw != clock {
+        if !(1..=12).contains(&h) { return None; }
+        h = h % 12 + if clock.ends_with("pm") { 12 } else { 0 };
+    }
+    (h < 24 && m < 60).then(|| format!("set {h:02}:{m:02} {repeat}"))
 }
 
 /// "set a reminder for 3 minutes to check the oven", "5 minute timer", "remind me to call in an hour".
@@ -221,7 +273,7 @@ fn reminder(text: &str, low: &str) -> Option<Vec<String>> {
         one(if message.is_empty() { format!("os {kind} {n}") } else { format!("os {kind} {n} \"{message}\"") })
     };
     // "reminder for 3 minutes …", "remind me in 3 minutes …"
-    for head in ["reminder for ", "reminder in ", "timer for ", "timer of ", "alarm for ", "alarm in ", "reminder of ", "remind me in ", "remind me after "] {
+    for head in ["reminder for ", "reminder in ", "timer for ", "timer of ", "reminder of ", "remind me in ", "remind me after "] {
         if let Some(after) = rest.strip_prefix(head) {
             let (n, used) = long(after)?;
             return line(if head.starts_with("timer ") { "timer" } else { "remind" }, n, message_after(&after[used..])?);

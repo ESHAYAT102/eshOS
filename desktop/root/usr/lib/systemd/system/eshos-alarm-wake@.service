@@ -1,0 +1,15 @@
+[Unit]
+Description=Wake for a scheduled eshOS alarm
+
+[Service]
+DynamicUser=yes
+AmbientCapabilities=CAP_WAKE_ALARM
+CapabilityBoundingSet=CAP_WAKE_ALARM
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateDevices=yes
+PrivateNetwork=yes
+StandardInput=socket
+StandardOutput=socket
+ExecStart=/usr/bin/python3 -I /usr/lib/eshos/alarm-wake

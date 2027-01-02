@@ -213,7 +213,7 @@ pub(crate) fn risk(args: &[String]) -> Option<(String, String)> {
         "install" => ask(format!("Install {rest}?"), "Install"),
         "remove" => ask(format!("Remove {rest}?"), "Remove"),
         "sudo" if rest != "off" => ask("Turn on passwordless sudo?".into(), "Turn on"),
-        "find" | "sudo" | "remind" | "timer" | "wifi" | "bluetooth" | "theme" | "font" | "power" | "record" => None,
+        "find" | "sudo" | "remind" | "timer" | "alarm" | "wifi" | "bluetooth" | "theme" | "font" | "power" | "record" => None,
         id => {
             let entry = entry(id)?;
             let risky = entry.sudo
@@ -684,6 +684,15 @@ impl Run<'_> {
             }
             "remind" => self.remind(rest),
             "timer" => self.timer(rest),
+            "alarm" => {
+                match rest {
+                    ["show" | "snooze" | "dismiss" | "skip" | "skip-tomorrow"] |
+                    ["set", _, "once" | "daily" | "weekdays" | "tomorrow"] | ["in", _] => {}
+                    _ => return Err("Specify an alarm time or action".into()),
+                }
+                let (ok, reply) = self.call("eshos-alarm", rest, Duration::from_secs(5))?;
+                if ok { Ok(reply) } else { Err(reply) }
+            }
             "install" => self.package(true, &rest.join(" ")),
             "remove" => self.package(false, &rest.join(" ")),
             "sudo" => self.sudo(rest),

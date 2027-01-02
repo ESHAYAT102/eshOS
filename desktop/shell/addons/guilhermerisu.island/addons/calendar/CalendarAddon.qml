@@ -43,7 +43,9 @@ Addon {
   // Every calendar's events: { title, start, end (ms, end exclusive),
   // allDay, color }.
   readonly property var events: {
-    var all = []
+    var all = linkedEvents.map(function(event) {
+      return Object.assign({ color: colorFor(event) }, event)
+    })
     for (var i = 0; i < urls.length; i++) {
       var own = read[urls[i]] || []
       for (var j = 0; j < own.length; j++) all.push(Object.assign({ color: colorFor(own[j]) }, own[j]))
@@ -144,10 +146,64 @@ Addon {
     function onNameChanged() { themeColorsFile.reload() }
   }
 
+  // The paired web app updates independently of the user's other ICS feeds.
+  property string linkStatus: "disabled"
+  property var linkedEvents: []
+  property string linkTag: ""
+  property bool openingFailed: false
+  readonly property bool paired: linkStatus === "ready" || (linkStatus === "offline" && !!linkTag)
+  function refreshLink() {
+    if (linkFetch.running || linkOpen.running) return
+    linkFetch.command = ["eshos-calendar-link", "fetch", linkTag]
+    linkFetch.running = true
+  }
+  function openCalendar() {
+    if (linkOpen.running) return
+    openingFailed = false
+    var action = linkStatus === "pending" ? "resume" :
+      linkStatus === "unpaired" || linkStatus === "revoked" ? "pair" : "open"
+    linkOpen.command = ["eshos-calendar-link", action]
+    linkOpen.running = true
+  }
+  Process {
+    id: linkOpen
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        calendarAddon.openingFailed = !text.includes('"opened"')
+        if (!calendarAddon.openingFailed && linkOpen.command[1] === "pair")
+          calendarAddon.linkStatus = "pending"
+      }
+    }
+  }
+  Process {
+    id: linkFetch
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var response
+        try { response = JSON.parse(text) } catch (_) { return }
+        if (response.ics) {
+          calendarAddon.linkedEvents = calendarAddon.parse(response.ics)
+          calendarAddon.linkTag = response.etag || ""
+        } else if (response.status !== "ready" && response.status !== "offline") {
+          calendarAddon.linkedEvents = []
+          calendarAddon.linkTag = ""
+        }
+        calendarAddon.linkStatus = response.status
+      }
+    }
+  }
+  Timer {
+    interval: calendarAddon.linkStatus === "pending" ? 5000 : 30000
+    running: !["disabled", "unpaired", "revoked"].includes(calendarAddon.linkStatus)
+    repeat: true
+    onTriggered: calendarAddon.refreshLink()
+  }
   // ---------- Fetching ----------
 
   onUrlsChanged: fetch()
-  Component.onCompleted: fetch()
+  Component.onCompleted: { fetch(); refreshLink() }
   Timer {
     interval: calendarAddon.refreshMs
     repeat: true
@@ -156,9 +212,10 @@ Addon {
   }
   function viewOpened() {
     selectToday()
+    if (linkStatus !== "disabled") refreshLink()
     if (urls.length > 0 && Date.now() - fetchedAt > refreshMs) fetch()
   }
-  function retry() { fetch() }
+  function retry() { fetch(); refreshLink() }
 
   // Every calendar in one go, each one's text after a "\x1e<index>" line and
   // followed by "\x1f<curl's exit code>". An answer for a list since changed
@@ -269,9 +326,16 @@ Addon {
       start: start.ms,
       end: Math.max(end.ms, start.ms),
       allDay: start.allDay,
-      hint: event.COLOR ? event.COLOR.value.trim() : ""
+      hint: event.COLOR ? event.COLOR.value.trim() :
+        appColors[(event["X-ESHOS-COLOR"] || {}).value] || ""
     }
   }
+  readonly property var appColors: ({
+    rosewater: "#f5e0dc", flamingo: "#f2cdcd", pink: "#f5c2e7", mauve: "#cba6f7",
+    red: "#f38ba8", maroon: "#eba0ac", peach: "#fab387", yellow: "#f9e2af",
+    green: "#a6e3a1", teal: "#94e2d5", sky: "#89dceb", sapphire: "#74c7ec",
+    blue: "#89b4fa", lavender: "#b4befe"
+  })
 
   // The starts (ms) of a rule's occurrences up to `to`, from the first at
   // `first`: FREQ, INTERVAL, COUNT, UNTIL, BYDAY ("MO", "2TU", "-1FR"),

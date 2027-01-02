@@ -26,7 +26,7 @@ CcTile {
   anchors.fill: parent
   checked: soon
   title: next ? next.title : dateText
-  subtitle: !next ? (calendar.urls.length === 0 ? "No calendar added" : "No more events today")
+  subtitle: !next ? (calendar.urls.length === 0 && !calendar.paired ? "No calendar added" : "No more events today")
     : ongoing ? "Now · until " + calendar.timeText(next.end)
     : minutesLeft <= 60 ? "In " + minutesLeft + " min · " + calendar.timeText(next.start)
     : calendar.spanText(next)

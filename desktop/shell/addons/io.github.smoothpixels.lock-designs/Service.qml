@@ -684,6 +684,19 @@ Item {
     WlSessionLockSurface {
       id: lockSurface
       color: Colors.background
+      Rectangle {
+        visible: AlarmState.ringing
+        onVisibleChanged: if (visible && root.lockRequested) root.runWake()
+        z: 20
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 32
+        width: Math.min(350, parent.width - 24)
+        height: 106
+        radius: 26
+        color: "#101010"
+        AlarmControls { anchors.fill: parent; anchors.margins: 15 }
+      }
 
       // caelestia: the desktop grab, shown first and until the design has drawn.
       property string grabShownFor: ""

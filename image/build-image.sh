@@ -61,6 +61,8 @@ chmod 755 "$root/usr/bin/eshos-pilot"
 # Omarchy's command and folder names, for themes written for it.
 arch-chroot "$root" env -i PATH=/usr/bin /usr/share/eshos/bin/eshos-omarchy-compat --system
 cp -r "$desktop/root/." "$root/"
+systemctl --root="$root" enable eshos-alarm-wake.socket
+systemctl --root="$root" --global enable eshos-alarm.service
 # Text files open in the editor chosen under Setup > Default > Editor.
 install -Dm644 -t "$root/usr/share/applications" "$desktop/applications/eshos-launch-editor.desktop"
 cp -r "$desktop/skel/." "$root/etc/skel/"

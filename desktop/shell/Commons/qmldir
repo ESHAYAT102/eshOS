@@ -1,4 +1,6 @@
 module qs.Commons
+singleton AlarmState 1.0 AlarmState.qml
+AlarmControls 1.0 AlarmControls.qml
 singleton AudioNodes 1.0 AudioNodes.qml
 singleton Border 1.0 Border.qml
 singleton Colors 1.0 Colors.qml
