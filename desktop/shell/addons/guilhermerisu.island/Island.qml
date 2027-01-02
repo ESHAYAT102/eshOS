@@ -575,6 +575,29 @@ Item {
   IpcHandler {
     id: caelestiaIslandIpc
     target: "guilhermerisu.island"
+    function timer(action: string, label: string): string {
+      var clock = root.addons.root("timer")
+      if (!clock) return "Enable Timer in island settings first"
+      if (action === "show") {
+        root.view = "timer"
+        return "ok:" + (clock.phase === "idle" ? "No active timer" :
+          clock.timeText(clock.remaining) + " left (" + clock.phase + ")")
+      }
+      if (/^[0-9]+$/.test(action) && Number(action) >= 1 && Number(action) <= 10080) {
+        if (clock.phase !== "idle") return "A timer is already " + clock.phase
+        clock.start(Number(action) * 60000, label.replace(/^label:/, ""))
+        return "ok:Timer set for " + action + " min"
+      }
+      if (clock.phase === "idle") return "No active timer"
+      if (action === "cancel") {
+        clock.cancel()
+        return "ok:Timer cancelled"
+      }
+      if (action === "pause" && clock.phase === "running") clock.pause()
+      else if (action === "resume" && clock.phase === "paused") clock.resume()
+      else return "Timer is " + clock.phase
+      return "ok:Timer " + clock.phase
+    }
     function show(name: string): string {
       // A view that isn't there (a disabled addon's) leaves the island alone.
       if (!root.surfaceOpenFor(name)) return root.view

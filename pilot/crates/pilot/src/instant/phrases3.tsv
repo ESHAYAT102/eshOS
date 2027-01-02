@@ -184,7 +184,7 @@ Do that again.	MODEL	other
 the thing, you know, the other one	MODEL	other
 Move it over there.	MODEL	other
 Can you fix this?	MODEL	other
-Set a timer for ten minutes.	MODEL	other
+Set a timer for ten minutes.	os timer 10	other
 Remind me to call the dentist at three.	MODEL	other
 What's the weather like?	MODEL	other
 Turn it up.	MODEL	other

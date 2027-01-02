@@ -154,8 +154,14 @@ fn eshos_features_need_no_model() {
     let os = |said: &str| super::os(said).map(|l| l.join(" ; "));
     for (said, line) in [
         ("set a reminder for 3 minutes", "os remind 3"),
-        ("Set a timer for three minutes.", "os remind 3"),
-        ("5 minute timer", "os remind 5"),
+        ("Set a timer for three minutes.", "os timer 3"),
+        ("5 minute timer", "os timer 5"),
+        ("start a timer for half an hour called Tea", "os timer 30 \"Tea\""),
+        ("pause the timer", "os timer pause"),
+        ("resume my timer", "os timer resume"),
+        ("show timers", "os timer show"),
+        ("cancel the timer", "os timer cancel"),
+        ("cancel reminders", "os remind clear"),
         ("remind me in an hour to Call Mum and Dad", "os remind 60 \"Call Mum and Dad\""),
         ("remind me to stretch in 10 minutes", "os remind 10 \"stretch\""),
         ("install ripgrep", "os install ripgrep"),

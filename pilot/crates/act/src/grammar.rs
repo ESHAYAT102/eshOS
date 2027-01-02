@@ -20,6 +20,7 @@ move w2 screen         to the other screen; workspace numbers are per screen
 fullscreen on | fullscreen off | float on | float off | swap left | resize bigger | scratchpad show | scratchpad hide
 system lock | system screenshot | system settings | system launcher | system clipboard | system emoji | system nightlight on | system dnd off
 system sleep | system restart | system shutdown | system logout
+os timer 5 (live countdown in minutes, optional quoted label) | os timer pause | os timer resume | os timer show | os timer cancel
 os remind 3 "tea" | os remind 17:30 "call" (24-hour clock) | os remind show | os remind clear | os install jq | os remove jq | os sudo on 15 | os sudo off
 os wifi off | os bluetooth on | os theme "nord" | os font "Hack" | os power balanced | os record start | os record stop
 os find night light | os trigger.toggle.nightlight-on

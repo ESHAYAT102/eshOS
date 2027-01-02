@@ -213,7 +213,7 @@ pub(crate) fn risk(args: &[String]) -> Option<(String, String)> {
         "install" => ask(format!("Install {rest}?"), "Install"),
         "remove" => ask(format!("Remove {rest}?"), "Remove"),
         "sudo" if rest != "off" => ask("Turn on passwordless sudo?".into(), "Turn on"),
-        "find" | "sudo" | "remind" | "wifi" | "bluetooth" | "theme" | "font" | "power" | "record" => None,
+        "find" | "sudo" | "remind" | "timer" | "wifi" | "bluetooth" | "theme" | "font" | "power" | "record" => None,
         id => {
             let entry = entry(id)?;
             let risky = entry.sudo
@@ -380,6 +380,20 @@ impl Run<'_> {
         let code = std::fs::read_to_string(&status).unwrap_or_default();
         let _ = std::fs::remove_file(&status);
         if code.trim() == "0" { Ok(()) } else { Err("It failed or was cancelled".into()) }
+    }
+
+    fn timer(&self, args: &[&str]) -> Result<String, String> {
+        let (action, label) = match args {
+            [action @ ("pause" | "resume" | "cancel" | "show")] => (*action, ""),
+            [minutes, label @ ..] if label.len() <= 1 && minutes.parse::<u32>().is_ok_and(|n| (1..=10080).contains(&n)) =>
+                (*minutes, label.first().copied().unwrap_or("")),
+            _ => return Err("Use whole minutes (1–10080), pause, resume, show or cancel".into()),
+        };
+        let reply = self.say("eshos-shell", &["guilhermerisu.island", "timer", action, &format!("label:{label}")])?;
+        match reply.trim().strip_prefix("ok:") {
+            Some(message) => Ok(message.into()),
+            None => Err(reply.trim().to_owned()),
+        }
     }
 
     fn timers(&self) -> Result<Vec<String>, String> {
@@ -669,6 +683,7 @@ impl Run<'_> {
                 Ok(if found.is_empty() { "eshOS has no such action".into() } else { found.join("\n") })
             }
             "remind" => self.remind(rest),
+            "timer" => self.timer(rest),
             "install" => self.package(true, &rest.join(" ")),
             "remove" => self.package(false, &rest.join(" ")),
             "sudo" => self.sudo(rest),

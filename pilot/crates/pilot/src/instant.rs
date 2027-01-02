@@ -131,8 +131,12 @@ fn os(text: &str) -> Option<Vec<String>> {
     }
     let line = match low {
         "update the system" | "update my system" | "update system" | "update eshos" | "update the computer" | "update my computer" => "os update.eshos",
-        "cancel reminders" | "cancel all reminders" | "cancel my reminders" | "clear reminders" | "clear all reminders" | "clear my reminders" | "cancel the reminder" | "cancel the timer" => "os remind clear",
-        "show reminders" | "show my reminders" | "show timers" | "show my timers" | "list reminders" => "os remind show",
+        "cancel reminders" | "cancel all reminders" | "cancel my reminders" | "clear reminders" | "clear all reminders" | "clear my reminders" | "cancel the reminder" => "os remind clear",
+        "show reminders" | "show my reminders" | "list reminders" => "os remind show",
+        "cancel timer" | "cancel the timer" | "cancel my timer" | "stop the timer" | "stop timer" | "cancel all timers" => "os timer cancel",
+        "pause timer" | "pause the timer" | "pause my timer" => "os timer pause",
+        "resume timer" | "resume the timer" | "resume my timer" => "os timer resume",
+        "show timer" | "show the timer" | "show my timer" | "show timers" | "show my timers" => "os timer show",
         "enable passwordless sudo" | "turn on passwordless sudo" | "passwordless sudo on" => "os sudo on",
         "disable passwordless sudo" | "turn off passwordless sudo" | "passwordless sudo off" => "os sudo off",
         "turn on wifi" | "turn wifi on" | "turn on wi-fi" | "turn wi-fi on" | "enable wifi" | "enable wi-fi" | "wifi on" => "os wifi on",
@@ -211,22 +215,24 @@ fn reminder(text: &str, low: &str) -> Option<Vec<String>> {
             .find_map(|cue| tail_low.strip_prefix(cue))
             .map(|m| text[text.len() - m.len()..].to_string())
     };
-    let line = |n: u32, message: String| {
+    let line = |kind: &str, n: u32, message: String| {
         let message = message.replace(['"', '”', '“', '\n'], " ");
         let message = message.trim();
-        one(if message.is_empty() { format!("os remind {n}") } else { format!("os remind {n} \"{message}\"") })
+        one(if message.is_empty() { format!("os {kind} {n}") } else { format!("os {kind} {n} \"{message}\"") })
     };
     // "reminder for 3 minutes …", "remind me in 3 minutes …"
     for head in ["reminder for ", "reminder in ", "timer for ", "timer of ", "alarm for ", "alarm in ", "reminder of ", "remind me in ", "remind me after "] {
         if let Some(after) = rest.strip_prefix(head) {
             let (n, used) = long(after)?;
-            return line(n, message_after(&after[used..])?);
+            return line(if head.starts_with("timer ") { "timer" } else { "remind" }, n, message_after(&after[used..])?);
         }
     }
     // "3 minute timer"
     if let Some((n, used)) = long(rest) {
-        let tail = rest[used..].strip_prefix(" timer").or_else(|| rest[used..].strip_prefix(" reminder"))?;
-        return line(n, message_after(tail)?);
+        if let Some(tail) = rest[used..].strip_prefix(" timer") {
+            return line("timer", n, message_after(tail)?);
+        }
+        return line("remind", n, message_after(rest[used..].strip_prefix(" reminder")?)?);
     }
     // "remind me to call mum in 10 minutes"
     let after = rest.strip_prefix("remind me to ")?;
@@ -236,7 +242,7 @@ fn reminder(text: &str, low: &str) -> Option<Vec<String>> {
         return None;
     }
     let start = text.len() - after.len();
-    line(n, text[start..start + at].to_string())
+    line("remind", n, text[start..start + at].to_string())
 }
 
 fn split(text: &str) -> Vec<String> {

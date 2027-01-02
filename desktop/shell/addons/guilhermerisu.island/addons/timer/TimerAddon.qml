@@ -61,7 +61,9 @@ Addon {
     onTriggered: timerAddon.finish()
   }
 
-  function start(ms) {
+  property string timerLabel: ""
+  function start(ms, label) {
+    timerLabel = label || ""
     duration = ms
     now = Date.now()
     endsAt = now + ms
@@ -89,8 +91,8 @@ Addon {
     // Both timers can see the end in the same moment; say so once.
     if (phase !== "running") return
     phase = "idle"
-    notifier.command = ["notify-send", "-a", "Island Timer", "Timer",
-      "Your " + durationText(duration) + " timer is up"]
+    notifier.command = ["notify-send", "-a", "Island Timer", "--", "Timer",
+      (timerLabel ? timerLabel + ": " : "") + "Your " + durationText(duration) + " timer is up"]
     notifier.startDetached()
   }
 
